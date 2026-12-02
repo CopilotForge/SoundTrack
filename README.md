@@ -4,7 +4,7 @@
 
 Route Windows application audio into **Game**, **Media**, and **Voice**, then bring each mix into OBS as a separate audio source. Adjust what your audience hears while keeping your own playback volume unchanged.
 
-SoundTrack combines a Rust audio engine, a Tauri 2 / Vue 3 desktop mixer, and a companion OBS plugin. It captures application process trees through WASAPI Process Loopback and sends 48 kHz stereo Float32 audio to OBS over a local named pipe. No virtual audio device is required. The desktop interface is currently in Simplified Chinese.
+SoundTrack combines a Rust audio engine, a GPUI desktop mixer, and a companion OBS plugin. It captures application process trees through WASAPI Process Loopback and sends 48 kHz stereo Float32 audio to OBS over a local named pipe. No virtual audio device is required. The desktop interface is in Simplified Chinese.
 
 ## Features
 
@@ -47,28 +47,29 @@ More setup and troubleshooting: [简体中文使用指南](docs/USER_GUIDE.zh-CN
 
 Use PowerShell 7 on Windows with:
 
-- Rust's MSVC toolchain, Visual Studio Build Tools with C++ support, and a Windows SDK.
-- Node.js compatible with Vite 8 and pnpm.
-- Microsoft Edge WebView2 Runtime for the desktop app.
+- Rustup, Visual Studio Build Tools with C++ support, and the Windows SDK. Rustup selects Rust 1.100.1 from `rust-toolchain.toml`.
+- To build installers, add WiX Toolset 3 (`candle.exe` and `light.exe`) and NSIS 3 (`makensis.exe`) to `PATH` or pass `-WixDirectory` and `-NsisDirectory` to the packaging script.
 - For the OBS plugin: LLVM `libclang` and matching OBS Studio 31.1.2 source/build headers.
 
 ### Desktop app
 
 ```powershell
 git clone https://github.com/Cola-Ace/SoundTrack.git
-cd SoundTrack/desktop
-pnpm install --frozen-lockfile
-pnpm tauri dev
+cd SoundTrack
+cargo run --locked -p soundtrack-desktop
 ```
 
-From `desktop/`, build the frontend or Windows installers:
+Run these commands from the repository root:
 
 ```powershell
-# Type-check and build the frontend
-pnpm build
+# Run the workspace tests
+cargo test --workspace --locked
+
+# Build the desktop executable
+cargo build --release --locked -p soundtrack-desktop
 
 # Build MSI and NSIS installers
-pnpm tauri build
+.\desktop\installer\package.ps1
 ```
 
 With the default Cargo target directory, installers are written to `target/release/bundle/msi/` and `target/release/bundle/nsis/` at the repository root. The desktop executable is `target/release/soundtrack-desktop.exe`. NSIS uses a per-user installation.
@@ -102,7 +103,7 @@ Replace `1234` with the target PID. The capture includes its child processes. Du
 
 | Path | Purpose |
 | --- | --- |
-| `desktop/` | Vue 3 / TypeScript interface and Tauri desktop host |
+| `desktop/` | GPUI mixer, Windows tray, and desktop installers |
 | `crates/audio-capture/` | Windows Process Loopback capture and diagnostic CLI |
 | `crates/audio-protocol/` | Shared audio IPC protocol |
 | `crates/obs-plugin/` | OBS audio source plugin, built separately |

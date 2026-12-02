@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="SoundTrack" Language="1033" Version="$(var.Version)"
+           Manufacturer="colaace" UpgradeCode="41f71069-498c-5485-bfa2-3292ae37b1d7">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of SoundTrack is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="SoundTrack.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="SoundTrack.ico" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+    <UIRef Id="WixUI_InstallDir" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicensePath)" />
+    <Property Id="INSTALLDIR">
+      <RegistrySearch Id="PreviousNSISInstall" Root="HKCU" Key="Software\colaace\SoundTrack" Type="raw" />
+      <RegistrySearch Id="PreviousMSIInstall" Root="HKCU" Key="Software\colaace\SoundTrack" Name="InstallDir" Type="raw" />
+    </Property>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="SoundTrack">
+          <Component Id="SoundTrackExe" Guid="*" Win64="yes">
+            <File Id="DesktopExe" Source="$(var.BinaryPath)" Name="soundtrack-desktop.exe" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenuShortcut" Guid="*" Win64="yes">
+          <Shortcut Id="SoundTrackShortcut" Name="SoundTrack" Target="[INSTALLDIR]soundtrack-desktop.exe"
+                    WorkingDirectory="INSTALLDIR" Icon="SoundTrack.ico" />
+          <RegistryValue Root="HKCU" Key="Software\colaace\SoundTrack" Name="InstallDir"
+                         Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="SoundTrack" Level="1">
+      <ComponentRef Id="SoundTrackExe" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Product>
+</Wix>

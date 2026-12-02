@@ -4,7 +4,7 @@
 
 将 Windows 应用音频分配到 **Game、Media、Voice** 三路，在 OBS 中作为独立音频源使用。调整观众听到的混音，同时保持自己听到的原应用音量不变。
 
-SoundTrack 由 Rust 音频引擎、Tauri 2 / Vue 3 桌面调音台和配套 OBS 插件组成。通过 WASAPI Process Loopback 捕获应用进程树，再通过本地命名管道向 OBS 传输 48 kHz、双声道 Float32 音频，无需虚拟音频设备。桌面界面目前为简体中文。
+SoundTrack 由 Rust 音频引擎、GPUI 桌面调音台和配套 OBS 插件组成。通过 WASAPI Process Loopback 捕获应用进程树，再通过本地命名管道向 OBS 传输 48 kHz、双声道 Float32 音频，无需虚拟音频设备。桌面界面为简体中文。
 
 ## 功能
 
@@ -47,28 +47,29 @@ OBS 加载已配置的源后会静默启动 SoundTrack；在源属性中设置�
 
 在 Windows 上使用 PowerShell 7，并准备：
 
-- Rust MSVC 工具链、包含 C++ 支持的 Visual Studio Build Tools 和 Windows SDK。
-- 与 Vite 8 兼容的 Node.js，以及 pnpm。
-- 桌面端运行所需的 Microsoft Edge WebView2 Runtime。
+- Rustup、包含 C++ 支持的 Visual Studio Build Tools 和 Windows SDK。Rustup 会按 `rust-toolchain.toml` 选择 Rust 1.100.1。
+- 打包需 WiX Toolset 3（`candle.exe`、`light.exe`）和 NSIS 3（`makensis.exe`）。将它们加入 `PATH`，也可向打包脚本传入 `-WixDirectory` 和 `-NsisDirectory`。
 - 构建 OBS 插件还需要 LLVM `libclang` 和匹配的 OBS Studio 31.1.2 源码及构建头文件。
 
 ### 桌面端
 
 ```powershell
 git clone https://github.com/Cola-Ace/SoundTrack.git
-cd SoundTrack/desktop
-pnpm install --frozen-lockfile
-pnpm tauri dev
+cd SoundTrack
+cargo run --locked -p soundtrack-desktop
 ```
 
-在 `desktop/` 目录下检查前端或构建 Windows 安装包：
+在仓库根目录运行测试、构建桌面程序或打包：
 
 ```powershell
-# 前端类型检查与生产构建
-pnpm build
+# 运行工作区测试
+cargo test --workspace --locked
+
+# 构建桌面程序
+cargo build --release --locked -p soundtrack-desktop
 
 # 构建 MSI 和 NSIS 安装包
-pnpm tauri build
+.\desktop\installer\package.ps1
 ```
 
 使用默认 Cargo 输出目录时，安装包位于仓库根目录的 `target/release/bundle/msi/` 和 `target/release/bundle/nsis/`；桌面端可执行文件为 `target/release/soundtrack-desktop.exe`。NSIS 默认按当前用户安装。
@@ -102,7 +103,7 @@ cargo run -p soundtrack-audio-capture -- 1234 10 capture.wav
 
 | 路径 | 用途 |
 | --- | --- |
-| `desktop/` | Vue 3 / TypeScript 界面与 Tauri 桌面宿主 |
+| `desktop/` | GPUI 调音台、Windows 托盘与桌面安装包 |
 | `crates/audio-capture/` | Windows Process Loopback 捕获与诊断 CLI |
 | `crates/audio-protocol/` | 共用音频 IPC 协议 |
 | `crates/obs-plugin/` | 单独构建的 OBS 音频源插件 |

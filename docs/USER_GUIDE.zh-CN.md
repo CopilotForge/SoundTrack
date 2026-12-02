@@ -108,16 +108,13 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 开发环境可从仓库根目录运行：
 
 ```powershell
-cd desktop
-pnpm install
-pnpm tauri dev
+cargo run --locked -p soundtrack-desktop
 ```
 
-构建桌面端安装包：
+安装 WiX Toolset 3 和 NSIS 3 后，在仓库根目录构建桌面端安装包：
 
 ```powershell
-cd desktop
-pnpm tauri build
+.\desktop\installer\package.ps1
 ```
 
 OBS 插件需要 OBS 31.1.2 的源码/构建头文件、Rust `x86_64-pc-windows-msvc` 目标和 LLVM `libclang`。具体环境变量和构建命令见 [OBS 插件构建说明](../crates/obs-plugin/README.md)。

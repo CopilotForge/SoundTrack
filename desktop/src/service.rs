@@ -5,8 +5,6 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, State};
-
 use crate::audio::{AudioEngine, AudioPacket};
 use crate::model::{
   AppConfig, AppSnapshot, ApplicationRule, ApplicationSummary, DetectedApplication, Route,
@@ -23,6 +21,7 @@ pub struct SoundTrackService {
 struct ServiceInner {
   config: ConfigStore,
   snapshot: RwLock<AppSnapshot>,
+  refresh_lock: parking_lot::Mutex<()>,
   capture_probe_error: Mutex<Option<String>>,
   capture_probe_running: AtomicBool,
   engine: AudioEngine,
@@ -122,13 +121,23 @@ impl SoundTrackService {
       capture_error: initial_error.clone(),
       file_name_fallback_enabled: initial_config.file_name_fallback_enabled,
       applications: Vec::new(),
-      routes: Vec::new(),
+      routes: Route::ALL
+        .map(|route| {
+          let controls = &initial_config.routes[&route];
+          RouteSummary {
+            route,
+            gain: controls.gain,
+            muted: controls.muted,
+          }
+        })
+        .into(),
       config_path,
     };
     Ok(Self {
       inner: Arc::new(ServiceInner {
         config,
         snapshot: RwLock::new(snapshot),
+        refresh_lock: parking_lot::Mutex::new(()),
         capture_probe_error: Mutex::new(initial_error),
         capture_probe_running: AtomicBool::new(false),
         engine: AudioEngine::new(initial_config.routes),
@@ -138,7 +147,7 @@ impl SoundTrackService {
     })
   }
 
-  pub fn start(&self, app: AppHandle) {
+  pub fn start(&self) {
     self.inner.engine.start();
 
     #[cfg(windows)]
@@ -148,36 +157,24 @@ impl SoundTrackService {
     }
 
     let service = self.clone();
-    let state_app = app.clone();
     thread::spawn(move || {
       service.probe_capture_async();
       loop {
         service.refresh();
-        if let Ok(snapshot) = service.snapshot() {
-          let _ = state_app.emit("soundtrack-state", snapshot);
-        }
         thread::sleep(Duration::from_millis(900));
       }
     });
+  }
 
-    let engine = self.inner.engine.clone();
-    thread::spawn(move || {
-      loop {
-        let meters = Route::ALL
-          .into_iter()
-          .map(|route| {
-            let peak = engine.level(route);
-            RouteMeter {
-              route,
-              peak,
-              clipping: peak >= 1.0,
-            }
-          })
-          .collect::<Vec<_>>();
-        let _ = app.emit("route-levels", meters);
-        thread::sleep(Duration::from_millis(100));
+  pub fn meters(&self) -> [RouteMeter; 3] {
+    Route::ALL.map(|route| {
+      let peak = self.inner.engine.level(route);
+      RouteMeter {
+        route,
+        peak,
+        clipping: peak >= 1.0,
       }
-    });
+    })
   }
 
   pub fn snapshot(&self) -> Result<AppSnapshot, String> {
@@ -230,6 +227,7 @@ impl SoundTrackService {
   }
 
   fn refresh(&self) {
+    let _refresh = self.inner.refresh_lock.lock();
     let config = match self.inner.config.get() {
       Ok(config) => config,
       Err(error) => {
@@ -274,13 +272,10 @@ impl SoundTrackService {
       .into_iter()
       .map(|route| {
         let controls = config.routes.get(&route).cloned().unwrap_or_default();
-        let peak = self.inner.engine.level(route);
         RouteSummary {
           route,
           gain: controls.gain,
           muted: controls.muted,
-          peak,
-          clipping: peak >= 1.0,
         }
       })
       .collect();
@@ -339,7 +334,6 @@ impl SoundTrackService {
           excluded,
           conflict,
           capture_error,
-          peak: 0.0,
         }
       })
       .collect::<Vec<_>>();
@@ -383,7 +377,6 @@ impl SoundTrackService {
         excluded,
         conflict,
         capture_error: None,
-        peak: 0.0,
       });
     }
     applications
@@ -867,74 +860,6 @@ fn probe_capture() -> Result<(), String> {
   {
     Err("SoundTrack 音频捕获目前仅支持 Windows".to_string())
   }
-}
-
-#[tauri::command]
-pub fn get_app_state(service: State<'_, SoundTrackService>) -> Result<AppSnapshot, String> {
-  service.snapshot()
-}
-
-#[tauri::command]
-pub fn refresh_app_state(service: State<'_, SoundTrackService>) -> Result<AppSnapshot, String> {
-  service.refresh_now()
-}
-
-#[tauri::command]
-pub fn move_application(
-  service: State<'_, SoundTrackService>,
-  application_id: String,
-  route: Route,
-) -> Result<AppSnapshot, String> {
-  service.move_application(&application_id, route)
-}
-
-#[tauri::command]
-pub fn set_route_controls(
-  service: State<'_, SoundTrackService>,
-  route: Route,
-  gain_percent: u8,
-  muted: bool,
-) -> Result<AppSnapshot, String> {
-  service.set_route_controls(route, gain_percent, muted)
-}
-
-#[tauri::command]
-pub fn set_file_name_fallback_enabled(
-  service: State<'_, SoundTrackService>,
-  enabled: bool,
-) -> Result<AppSnapshot, String> {
-  service.set_file_name_fallback_enabled(enabled)
-}
-
-#[tauri::command]
-pub fn set_application_excluded(
-  service: State<'_, SoundTrackService>,
-  application_id: String,
-  excluded: bool,
-) -> Result<AppSnapshot, String> {
-  service.set_application_excluded(&application_id, excluded)
-}
-
-#[tauri::command]
-pub fn remove_application_rule(
-  service: State<'_, SoundTrackService>,
-  application_id: String,
-) -> Result<AppSnapshot, String> {
-  service.remove_application_rule(&application_id)
-}
-
-#[tauri::command]
-pub fn add_offline_application(
-  service: State<'_, SoundTrackService>,
-  path: String,
-  route: Route,
-) -> Result<AppSnapshot, String> {
-  service.add_offline_application(&path, route)
-}
-
-#[tauri::command]
-pub fn get_config_path(service: State<'_, SoundTrackService>) -> String {
-  service.inner.config.path().to_string_lossy().into_owned()
 }
 
 #[cfg(test)]

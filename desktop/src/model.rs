@@ -110,8 +110,7 @@ pub struct DetectedApplication {
   pub session_count: usize,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ApplicationSummary {
   pub id: String,
   pub name: String,
@@ -127,29 +126,23 @@ pub struct ApplicationSummary {
   pub excluded: bool,
   pub conflict: Option<String>,
   pub capture_error: Option<String>,
-  pub peak: f32,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RouteSummary {
   pub route: Route,
   pub gain: f32,
   pub muted: bool,
-  pub peak: f32,
-  pub clipping: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RouteMeter {
   pub route: Route,
   pub peak: f32,
   pub clipping: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AppSnapshot {
   pub capture_supported: bool,
   pub capture_available: bool,
