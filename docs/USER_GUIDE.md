@@ -19,9 +19,9 @@ When you open SoundTrack, it starts finding apps, capturing audio, and mixing th
 
 Minimize the mixer to keep SoundTrack running in the tray. Click the tray icon or choose **Open SoundTrack** from its menu to reopen the mixer. Close the mixer or choose **Quit SoundTrack** to exit.
 
-### Switch to English
+### Change the display language
 
-SoundTrack starts in Simplified Chinese by default. Click **English** in the upper right of the mixer to switch to English. Click **简体中文** to switch back. The mixer and tray menu update while audio continues to play. SoundTrack saves your language choice and other settings in `%APPDATA%\SoundTrack\config.json`.
+When no language choice is saved, SoundTrack uses your Windows display language at startup. It displays Simplified Chinese for Simplified or Traditional Chinese and English for all other languages. Click **English** or **简体中文** in the upper right of the mixer to switch. The mixer and tray menu update immediately while audio capture continues. SoundTrack saves your choice in `%APPDATA%\SoundTrack\config.json` and restores it the next time you start the app.
 
 ## Manage apps and routes
 

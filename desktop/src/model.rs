@@ -58,8 +58,8 @@ pub struct ApplicationRule {
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
   pub version: u32,
-  #[serde(default)]
-  pub language: Language,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub language: Option<Language>,
   #[serde(default)]
   pub file_name_fallback_enabled: bool,
   #[serde(default)]
@@ -76,7 +76,7 @@ impl Default for AppConfig {
       .collect();
     Self {
       version: 1,
-      language: Language::default(),
+      language: None,
       file_name_fallback_enabled: false,
       routes,
       rules: Vec::new(),
@@ -269,20 +269,34 @@ mod tests {
   use super::*;
 
   #[test]
-  fn language_defaults_to_chinese_for_legacy_configs_and_round_trips() {
+  fn only_saved_languages_round_trip_as_preferences() {
     let mut config: AppConfig = serde_json::from_str(
       r#"{"version":1,"fileNameFallbackEnabled":true,"routes":{"game":{"gain":0.75,"muted":true}}}"#,
     )
     .unwrap();
-    assert_eq!(config.language, Language::Chinese);
+    assert_eq!(config.language, None);
+    assert!(
+      serde_json::to_value(&config)
+        .unwrap()
+        .get("language")
+        .is_none()
+    );
+    assert!(
+      serde_json::to_value(AppConfig::default())
+        .unwrap()
+        .get("language")
+        .is_none()
+    );
 
-    config.language = Language::English;
-    let saved = serde_json::to_value(&config).unwrap();
-    assert_eq!(saved["language"], "en");
-    let loaded: AppConfig = serde_json::from_value(saved).unwrap();
-    assert_eq!(loaded.language, Language::English);
-    assert!(loaded.file_name_fallback_enabled);
-    assert_eq!(loaded.routes[&Route::Game].gain, 0.75);
-    assert!(loaded.routes[&Route::Game].muted);
+    for (language, code) in [(Language::Chinese, "zh-CN"), (Language::English, "en")] {
+      config.language = Some(language);
+      let saved = serde_json::to_value(&config).unwrap();
+      assert_eq!(saved["language"], code);
+      let loaded: AppConfig = serde_json::from_value(saved).unwrap();
+      assert_eq!(loaded.language, Some(language));
+      assert!(loaded.file_name_fallback_enabled);
+      assert_eq!(loaded.routes[&Route::Game].gain, 0.75);
+      assert!(loaded.routes[&Route::Game].muted);
+    }
   }
 }

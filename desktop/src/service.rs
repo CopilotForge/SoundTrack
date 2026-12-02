@@ -23,6 +23,7 @@ pub struct SoundTrackService {
 
 struct ServiceInner {
   config: ConfigStore,
+  system_language: Language,
   snapshot: RwLock<AppSnapshot>,
   refresh_lock: parking_lot::Mutex<()>,
   capture_probe_error: Mutex<Option<CaptureIssue>>,
@@ -144,6 +145,7 @@ impl SoundTrackService {
     Ok(Self {
       inner: Arc::new(ServiceInner {
         config,
+        system_language: Language::system_display_language(),
         snapshot: RwLock::new(snapshot),
         refresh_lock: parking_lot::Mutex::new(()),
         capture_probe_error: Mutex::new(Some(initial_error)),
@@ -186,14 +188,15 @@ impl SoundTrackService {
   }
 
   pub fn language(&self) -> Result<Language, String> {
-    Ok(self.inner.config.get()?.language)
+    let config = self.inner.config.get()?;
+    Ok(config.language.unwrap_or(self.inner.system_language))
   }
 
   pub fn set_language(&self, language: Language) -> Result<(), ActionError> {
     self
       .inner
       .config
-      .update(|config| config.language = language)
+      .update(|config| config.language = Some(language))
       .map_err(ActionError::SaveLanguage)?;
     Ok(())
   }
@@ -281,9 +284,12 @@ impl SoundTrackService {
     }
 
     let mut applications = self.summarize_applications(&detected, &config, &plan);
+    let fallback = config
+      .language
+      .unwrap_or(self.inner.system_language)
+      .unknown_app();
     applications.sort_by(|left, right| {
       left.excluded.cmp(&right.excluded).then_with(|| {
-        let fallback = config.language.unknown_app();
         left
           .name
           .as_deref()
