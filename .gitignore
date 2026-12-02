@@ -4,4 +4,5 @@
 /.local/
 /AGENTS.md
 /plan/
+scripts/
 *.wav

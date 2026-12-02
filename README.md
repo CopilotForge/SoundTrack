@@ -27,10 +27,10 @@ The project is in development. End-to-end audio capture, process isolation, and 
 
 ## Get started
 
-Build the desktop app and OBS plugin using the instructions below, or install an MSI/NSIS package and plugin DLL you have built previously.
+Build the desktop executable and OBS plugin using the instructions below.
 
 1. With OBS closed, copy `soundtrack_obs_plugin.dll` into the OBS installation's `obs-plugins\64bit` directory, then start OBS.
-2. Add a **SoundTrack 路由音频** source. In its properties, set **SoundTrack 程序位置** to the installed `soundtrack-desktop.exe` and select Game, Media, or Voice. The executable path is shared by all SoundTrack sources.
+2. Add a **SoundTrack 路由音频** source. In its properties, set **SoundTrack 程序位置** to `soundtrack-desktop.exe` and select Game, Media, or Voice. The executable path is shared by all SoundTrack sources.
 3. Open SoundTrack from its tray icon. Play audio in your applications and assign them to the desired routes. Use **添加应用** to create a rule for an offline `.exe`.
 4. Add one OBS source for each route you need. Check that the SoundTrack meters and corresponding OBS sources receive audio.
 5. To avoid recording the same audio twice, disable overlapping OBS Desktop Audio/application audio captures and leave audio monitoring off for these sources. Use 48 kHz in OBS.
@@ -48,7 +48,6 @@ More setup and troubleshooting: [简体中文使用指南](docs/USER_GUIDE.zh-CN
 Use PowerShell 7 on Windows with:
 
 - Rustup, Visual Studio Build Tools with C++ support, and the Windows SDK. Rustup selects Rust 1.100.1 from `rust-toolchain.toml`.
-- To build installers, add WiX Toolset 3 (`candle.exe` and `light.exe`) and NSIS 3 (`makensis.exe`) to `PATH` or pass `-WixDirectory` and `-NsisDirectory` to the packaging script.
 - For the OBS plugin: LLVM `libclang` and matching OBS Studio 31.1.2 source/build headers.
 
 ### Desktop app
@@ -66,13 +65,10 @@ Run these commands from the repository root:
 cargo test --workspace --locked
 
 # Build the desktop executable
-cargo build --release --locked -p soundtrack-desktop
-
-# Build MSI and NSIS installers
-.\desktop\installer\package.ps1
+cargo build --release --locked --target-dir target -p soundtrack-desktop
 ```
 
-With the default Cargo target directory, installers are written to `target/release/bundle/msi/` and `target/release/bundle/nsis/` at the repository root. The desktop executable is `target/release/soundtrack-desktop.exe`. NSIS uses a per-user installation.
+Run the standalone desktop executable at `target/release/soundtrack-desktop.exe`.
 
 ### OBS plugin
 
@@ -81,10 +77,12 @@ The plugin is a separate Cargo project, outside the root workspace. From the rep
 ```powershell
 $env:OBS_INCLUDE_DIRS = 'C:\src\obs-studio-31.1.2\libobs;C:\src\obs-build-31.1.2\config;C:\src\obs-build-31.1.2\libobs'
 $env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'
-cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path crates/obs-plugin/Cargo.toml
+cargo build --locked --release --target x86_64-pc-windows-msvc --target-dir target --manifest-path crates/obs-plugin/Cargo.toml
+New-Item -ItemType Directory -Force -Path target/release | Out-Null
+Copy-Item target/x86_64-pc-windows-msvc/release/soundtrack_obs_plugin.dll target/release/
 ```
 
-The OBS installation alone does not supply the source/build headers. `OBS_INCLUDE_DIRS` is a semicolon-separated list of header directories, including generated headers. The output is `crates/obs-plugin/target/x86_64-pc-windows-msvc/release/soundtrack_obs_plugin.dll`.
+The OBS installation alone does not supply the source/build headers. `OBS_INCLUDE_DIRS` is a semicolon-separated list of header directories, including generated headers. The plugin is ready to copy into OBS from `target/release/soundtrack_obs_plugin.dll`.
 
 See [OBS plugin documentation](crates/obs-plugin/README.md) for build and IPC details.
 
@@ -103,7 +101,7 @@ Replace `1234` with the target PID. The capture includes its child processes. Du
 
 | Path | Purpose |
 | --- | --- |
-| `desktop/` | GPUI mixer, Windows tray, and desktop installers |
+| `desktop/` | GPUI mixer and Windows tray |
 | `crates/audio-capture/` | Windows Process Loopback capture and diagnostic CLI |
 | `crates/audio-protocol/` | Shared audio IPC protocol |
 | `crates/obs-plugin/` | OBS audio source plugin, built separately |

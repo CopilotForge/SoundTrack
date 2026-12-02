@@ -27,10 +27,10 @@ Explorer 和系统声音会话不参与捕获。Voice 用于语音聊天等应�
 
 ## 开始使用
 
-先按下方说明构建桌面端和 OBS 插件，或安装你已构建的 MSI/NSIS 安装包和插件 DLL。
+按下方说明构建桌面程序和 OBS 插件。
 
 1. 退出 OBS，将 `soundtrack_obs_plugin.dll` 复制到 OBS 安装目录的 `obs-plugins\64bit`，然后启动 OBS。
-2. 添加 **SoundTrack 路由音频** 源，在属性的 **SoundTrack 程序位置** 中选择安装后的 `soundtrack-desktop.exe`，并选择 Game、Media 或 Voice。所有 SoundTrack 源共用该程序位置。
+2. 添加 **SoundTrack 路由音频** 源，在属性的 **SoundTrack 程序位置** 中选择 `soundtrack-desktop.exe`，并选择 Game、Media 或 Voice。所有 SoundTrack 源共用该程序位置。
 3. 从托盘图标打开 SoundTrack，让应用播放声音，再将它们分配到所需路由。使用 **添加应用** 可为尚未运行的 `.exe` 创建规则。
 4. 在 OBS 中为所需路由分别添加来源，确认 SoundTrack 电平和对应 OBS 音源均收到声音。
 5. 为避免重复收音，关闭与这些应用重叠的 OBS 桌面音频、应用音频捕获，并关闭这些源的音频监听。OBS 采样率使用 48 kHz。
@@ -48,7 +48,6 @@ OBS 加载已配置的源后会静默启动 SoundTrack；在源属性中设置�
 在 Windows 上使用 PowerShell 7，并准备：
 
 - Rustup、包含 C++ 支持的 Visual Studio Build Tools 和 Windows SDK。Rustup 会按 `rust-toolchain.toml` 选择 Rust 1.100.1。
-- 打包需 WiX Toolset 3（`candle.exe`、`light.exe`）和 NSIS 3（`makensis.exe`）。将它们加入 `PATH`，也可向打包脚本传入 `-WixDirectory` 和 `-NsisDirectory`。
 - 构建 OBS 插件还需要 LLVM `libclang` 和匹配的 OBS Studio 31.1.2 源码及构建头文件。
 
 ### 桌面端
@@ -59,20 +58,17 @@ cd SoundTrack
 cargo run --locked -p soundtrack-desktop
 ```
 
-在仓库根目录运行测试、构建桌面程序或打包：
+在仓库根目录运行测试并构建桌面程序：
 
 ```powershell
 # 运行工作区测试
 cargo test --workspace --locked
 
 # 构建桌面程序
-cargo build --release --locked -p soundtrack-desktop
-
-# 构建 MSI 和 NSIS 安装包
-.\desktop\installer\package.ps1
+cargo build --release --locked --target-dir target -p soundtrack-desktop
 ```
 
-使用默认 Cargo 输出目录时，安装包位于仓库根目录的 `target/release/bundle/msi/` 和 `target/release/bundle/nsis/`；桌面端可执行文件为 `target/release/soundtrack-desktop.exe`。NSIS 默认按当前用户安装。
+构建完成后，直接运行 `target/release/soundtrack-desktop.exe`。
 
 ### OBS 插件
 
@@ -81,10 +77,12 @@ cargo build --release --locked -p soundtrack-desktop
 ```powershell
 $env:OBS_INCLUDE_DIRS = 'C:\src\obs-studio-31.1.2\libobs;C:\src\obs-build-31.1.2\config;C:\src\obs-build-31.1.2\libobs'
 $env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'
-cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path crates/obs-plugin/Cargo.toml
+cargo build --locked --release --target x86_64-pc-windows-msvc --target-dir target --manifest-path crates/obs-plugin/Cargo.toml
+New-Item -ItemType Directory -Force -Path target/release | Out-Null
+Copy-Item target/x86_64-pc-windows-msvc/release/soundtrack_obs_plugin.dll target/release/
 ```
 
-仅安装 OBS 不会提供源码及构建头文件。`OBS_INCLUDE_DIRS` 使用分号分隔各头文件目录，需包含生成的头文件。输出为 `crates/obs-plugin/target/x86_64-pc-windows-msvc/release/soundtrack_obs_plugin.dll`。
+仅安装 OBS 不会提供源码及构建头文件。`OBS_INCLUDE_DIRS` 使用分号分隔各头文件目录，需包含生成的头文件。从 `target/release/soundtrack_obs_plugin.dll` 取用插件。
 
 更多构建与 IPC 细节见 [OBS 插件说明](crates/obs-plugin/README.md)。
 
@@ -103,7 +101,7 @@ cargo run -p soundtrack-audio-capture -- 1234 10 capture.wav
 
 | 路径 | 用途 |
 | --- | --- |
-| `desktop/` | GPUI 调音台、Windows 托盘与桌面安装包 |
+| `desktop/` | GPUI 调音台和 Windows 托盘 |
 | `crates/audio-capture/` | Windows Process Loopback 捕获与诊断 CLI |
 | `crates/audio-protocol/` | 共用音频 IPC 协议 |
 | `crates/obs-plugin/` | 单独构建的 OBS 音频源插件 |

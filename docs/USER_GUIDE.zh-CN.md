@@ -13,7 +13,7 @@ SoundTrack 由桌面端和 OBS 插件组成：桌面端发现正在播放声音�
 
 ## 启动 SoundTrack 桌面端
 
-如果你拿到的是 SoundTrack 安装包（MSI 或 NSIS），运行安装程序并按向导完成安装。开发者可按文末的构建步骤生成安装包；使用默认 Cargo 输出目录时，产物位于仓库根目录 `target\release\bundle` 下的 `msi` 或 `nsis` 目录。NSIS 安装包默认安装到当前 Windows 用户。
+直接运行 `soundtrack-desktop.exe`。如果需要从源码构建，请参阅[从源码启动和构建](#从源码启动和构建)。
 
 手动启动 SoundTrack 时，应用发现、音频捕获、路由混音和本地 OBS 音频连接会自动启动。主窗口顶部显示捕获状态；“音频捕获已就绪”表示当前捕获探测通过。OBS 插件启动的实例不会显示主窗口，会留在系统托盘；正常退出 OBS 时，该实例也会退出。
 
@@ -56,7 +56,7 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 1. 退出 OBS。
 2. 找到构建好的插件文件：
 
-   `crates\obs-plugin\target\x86_64-pc-windows-msvc\release\soundtrack_obs_plugin.dll`
+   `target\release\soundtrack_obs_plugin.dll`
 
 3. 将 DLL 复制到 OBS 安装目录下的 `obs-plugins\64bit` 文件夹。例如：
 
@@ -111,10 +111,4 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 cargo run --locked -p soundtrack-desktop
 ```
 
-安装 WiX Toolset 3 和 NSIS 3 后，在仓库根目录构建桌面端安装包：
-
-```powershell
-.\desktop\installer\package.ps1
-```
-
-OBS 插件需要 OBS 31.1.2 的源码/构建头文件、Rust `x86_64-pc-windows-msvc` 目标和 LLVM `libclang`。具体环境变量和构建命令见 [OBS 插件构建说明](../crates/obs-plugin/README.md)。
+按[构建说明](../README.zh-CN.md#从源码构建)生成 `soundtrack-desktop.exe` 和 `soundtrack_obs_plugin.dll`，产物位于 `target\release`。
