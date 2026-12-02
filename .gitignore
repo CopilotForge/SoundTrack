@@ -1,9 +1,7 @@
 /target/
 /crates/obs-plugin/target/
-/node_modules/
-/desktop/node_modules/
-/.pnpm-store/
-*.wav
+
+/.local/
 /AGENTS.md
-/desktop/dist/
-/desktop/src-tauri/gen/
+/plan/
+*.wav
