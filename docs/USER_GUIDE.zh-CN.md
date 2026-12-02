@@ -4,18 +4,16 @@
 
 SoundTrack 由桌面端和 OBS 插件组成：桌面端发现正在播放声音的应用，将应用音频分配到 Game、Media、Voice 三路；OBS 插件把选定路由作为 OBS 音频源。
 
-> 本指南对应 OBS Studio 31.1.2 x64。插件 DLL 已按该版本构建，但尚未完成在 OBS 中加载、录制的端到端验证。其他 OBS 版本和 ARM64 版本请先单独验证。
-
 ## 使用前准备
 
-- Windows x64：更新后的 Windows 10 2004（build 19041）及以上版本，或 Windows 11。Windows 10 22H2（包括 19045.6466）满足版本要求。
-- SoundTrack 桌面端负责捕获和混音。配置 OBS 插件中的程序位置后，插件会在 OBS 加载完成时启动它。
+- Windows x64：更新后的 Windows 10 2004（build 19041）及以上版本，或 Windows 11。
 - OBS Studio 31.1.2 x64，以及匹配的 SoundTrack OBS 插件。
 - SoundTrack 和 OBS 在同一 Windows 用户账户下运行。
+- 从 [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases) 下载桌面端和 OBS 插件的两个 ZIP 包并解压。
 
 ## 启动 SoundTrack 桌面端
 
-直接运行 `soundtrack-desktop.exe`。如果需要从源码构建，请参阅[从源码启动和构建](#从源码启动和构建)。
+运行桌面端 ZIP 解压后的 `soundtrack-desktop.exe`。如果需要从源码构建，请参阅[从源码启动和构建](#从源码启动和构建)。
 
 手动启动 SoundTrack 时，应用发现、音频捕获、路由混音和本地 OBS 音频连接会自动启动。主窗口顶部显示捕获状态；“音频捕获已就绪”表示当前捕获探测通过。OBS 插件启动的实例不会显示主窗口，会留在系统托盘；正常退出 OBS 时，该实例也会退出。
 
@@ -49,22 +47,16 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 
 每张路由卡片显示峰值电平和过载状态，并提供 0–100% 增益滑块和静音按钮。默认增益为 50%，默认未静音。增益和静音只影响 SoundTrack 混音及送往 OBS 的音频，不会改变原应用或 Windows 的播放音量。
 
-如果应用行出现捕获错误或父子进程路由冲突提示，该应用的捕获可能已暂停。检查相关父子应用是否被分配到不同路由；需要隔离时，可将相关进程放到同一路由，或排除其中一个应用。
+如果应用行提示父子进程路由冲突，检查相关应用是否被分配到不同路由。将它们放到同一路由可恢复整棵进程树的捕获。需要排除其中一个应用时，查看应用行是否仍提示隔离问题。
 
 ## 在 OBS 中安装和使用插件
 
 ### 安装插件
 
 1. 退出 OBS。
-2. 找到构建好的插件文件：
-
-   `target\release\soundtrack_obs_plugin.dll`
-
-3. 将 DLL 复制到 OBS 安装目录下的 `obs-plugins\64bit` 文件夹。例如：
-
-   `C:\Program Files\obs-studio\obs-plugins\64bit\soundtrack_obs_plugin.dll`
-
-4. 启动 OBS。OBS 在启动时加载插件；若 OBS 已经打开，复制 DLL 后需要重启 OBS。
+2. 在解压后的插件目录中找到 `obs-plugins\64bit\soundtrack_obs_plugin.dll`。从源码构建时，DLL 位于 `target\release`。
+3. 将 DLL 复制到 OBS 安装目录的 `obs-plugins\64bit` 文件夹，例如 `C:\Program Files\obs-studio\obs-plugins\64bit`。
+4. 启动 OBS。
 
 ### 添加路由音频源
 
@@ -79,8 +71,11 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 
 - “等待 SoundTrack 连接”：尚未连上桌面端。
 - “已连接 SoundTrack”：插件已连上桌面端。
+- 音频连接关闭后，插件会自动重连。如果提示协议版本不兼容，请用同一版本的两个 ZIP 包更新桌面端和插件。
 
 如果 SoundTrack 在 OBS 启动前已经由用户手动打开，插件不会抢到前台；OBS 退出时也不会关闭这个手动启动的实例。确认桌面端的对应路由有电平后，OBS 中同一路由的音频源才会收到音频。之后可像其他 OBS 音频源一样将它用于录制或直播。
+
+在 OBS 中使用 48 kHz 采样率。为避免重复录制或重复听到同一段声音，关闭重叠的桌面音频、应用音频捕获以及 SoundTrack 音源的监听。
 
 ## 常见问题
 
@@ -91,7 +86,7 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 - 低于 Windows 10 2004（build 19041）：显示当前系统版本和升级要求，不启动音频捕获，也不会改为录制整个播放设备的混音。
 - Windows 10 2004 及以上和 Windows 11：使用相同的 Process Loopback 按进程树捕获。若初始化失败，提示会包含系统版本和具体错误；安装可用的 Windows 更新、检查 Windows Audio 服务后，点击“重试”。
 
-该版本门槛与 [OBS 31.1.2 的实现](https://github.com/obsproject/obs-studio/blob/31.1.2/plugins/win-wasapi/plugin-main.cpp#L35-L50) 一致。微软文档标注的最低 build 20348 与 OBS 在更新后的 Win10 上实际采用的门槛不同。
+SoundTrack 使用与 [OBS 31.1.2](https://github.com/obsproject/obs-studio/blob/31.1.2/plugins/win-wasapi/plugin-main.cpp#L35-L50) 相同的版本门槛，并通过启动时的接口探测判断当前系统是否可用。
 
 开发环境可运行 `cargo run -p soundtrack-audio-capture -- --check` 查看系统版本并检查接口初始化。检查通过后，还需要让目标应用播放声音，确认对应路由有电平并在 OBS 中录制验证；初始化成功不代表已经验证真实音频和应用隔离。
 

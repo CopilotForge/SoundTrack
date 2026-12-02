@@ -19,19 +19,17 @@ SoundTrack 由 Rust 音频引擎、GPUI 桌面调音台和配套 OBS 插件组�
 
 Explorer 和系统声音会话不参与捕获。Voice 用于语音聊天等应用音频；当前功能不包含麦克风采集或浏览器标签页独立分流。
 
-## 环境要求与验证状态
+## 环境要求
 
 - **Windows x64：**更新后的 Windows 10 2004（build 19041）及以上版本，包括 Windows 10 22H2 和 Windows 11。应用还会在启动时实际检测 Process Loopback 接口能否初始化。
 - **OBS Studio 31.1.2 x64：**插件使用该版本的头文件和 ABI。
 - SoundTrack 与 OBS 需在同一 Windows 用户账户下运行。
 
-项目仍在开发中。真实音频捕获、进程隔离及 OBS 加载和录制的端到端实机验证尚未完成。正式使用前，请运行下方捕获诊断并检查一段 OBS 测试录像。
-
 ## 开始使用
 
-按下方说明构建桌面程序和 OBS 插件。
+从 [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases) 下载 Windows x64 桌面端和 OBS 插件的两个 ZIP 包。将桌面端解压到准备长期存放 `soundtrack-desktop.exe` 的目录。需要自行编译时，参阅[从源码构建](#从源码构建)。
 
-1. 退出 OBS，将 `soundtrack_obs_plugin.dll` 复制到 OBS 安装目录的 `obs-plugins\64bit`，然后启动 OBS。
+1. 退出 OBS，解压插件 ZIP，将包内 `obs-plugins\64bit\soundtrack_obs_plugin.dll` 复制到 OBS 安装目录下的同名文件夹，然后启动 OBS。
 2. 添加 **SoundTrack 路由音频** 源，在属性的 **SoundTrack 程序位置** 中选择 `soundtrack-desktop.exe`，并选择 Game、Media 或 Voice。所有 SoundTrack 源共用该程序位置。插件跟随 OBS 的 **设置 → 常规 → 语言**。
 3. 从托盘图标打开 SoundTrack，让应用播放声音，再将它们分配到所需路由。使用 **添加应用** 可为尚未运行的 `.exe` 创建规则。桌面端默认使用简体中文，点击右上角的 **English** 可切换到英文。
 4. 在 OBS 中为所需路由分别添加来源，确认 SoundTrack 电平和对应 OBS 音源均收到声音。
@@ -55,7 +53,7 @@ OBS 加载已配置的源后会静默启动 SoundTrack；在源属性中设置�
 ### 桌面端
 
 ```powershell
-git clone https://github.com/Cola-Ace/SoundTrack.git
+git clone https://github.com/CopilotForge/SoundTrack.git
 cd SoundTrack
 cargo run --locked -p soundtrack-desktop
 ```

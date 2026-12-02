@@ -7,12 +7,13 @@ Use SoundTrack to send game audio, music, and voice chat to separate sources in 
 ## Before you start
 
 - Use an updated 64-bit Windows 10 version 2004 (build 19041) or later, or 64-bit Windows 11.
-- Use OBS Studio 31.1.2 x64 and the SoundTrack plugin built for that version. End-to-end OBS recording and process isolation are still pending hardware verification.
+- Use OBS Studio 31.1.2 x64 and the SoundTrack plugin built for that version.
 - Run SoundTrack and OBS under the same Windows user account.
+- Download the desktop and OBS plugin ZIPs from [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases), then extract both.
 
 ## Start SoundTrack
 
-Open `soundtrack-desktop.exe` directly. If you are building from source, see [Run and build from source](#run-and-build-from-source).
+Open `soundtrack-desktop.exe` from the extracted desktop ZIP. If you are building from source, see [Run and build from source](#run-and-build-from-source).
 
 When you open SoundTrack, it starts finding apps, capturing audio, and mixing the routes. **Audio capture ready** at the top of the mixer means the startup capture check passed. If OBS launches SoundTrack, it starts in the system tray and exits when OBS exits.
 
@@ -55,7 +56,7 @@ If the app row reports a conflict between parent and child processes, check whet
 ### Install the plugin
 
 1. Close OBS.
-2. Locate the built `soundtrack_obs_plugin.dll` under `target\release`.
+2. Find `soundtrack_obs_plugin.dll` under `obs-plugins\64bit` in the extracted plugin ZIP, or under `target\release` if you built it from source.
 3. Copy the DLL into the OBS installation's `obs-plugins\64bit` folder, for example `C:\Program Files\obs-studio\obs-plugins\64bit`.
 4. Start OBS.
 
@@ -68,7 +69,11 @@ The plugin follows **Settings → General → Language** in OBS. It displays Sim
 3. Under **Route**, choose **Game**, **Media**, or **Voice**. To adjust all three routes separately in the OBS mixer, add one source per route.
 4. Play audio in an app assigned to the route. Check for activity on both the SoundTrack meter and the matching OBS mixer channel.
 
-OBS starts SoundTrack in the background after loading or when you apply the source properties. **Waiting for SoundTrack** means the plugin has yet to connect. **Connected to SoundTrack** means the audio connection is ready. An instance you opened manually stays running when you exit OBS.
+OBS starts SoundTrack in the background after loading or when you apply the source properties. An instance you opened manually stays running when you exit OBS. Check the source properties for the connection status:
+
+- **Waiting for SoundTrack** means the plugin has yet to connect.
+- **Connected to SoundTrack** means the audio connection is ready.
+- If the connection closes, the plugin tries to reconnect. If it reports incompatible protocol versions, update both components using the ZIPs from the same release.
 
 Set OBS to 48 kHz. Disable overlapping Desktop Audio and application audio capture sources and leave monitoring off for the SoundTrack sources to avoid capturing or hearing the same audio twice.
 

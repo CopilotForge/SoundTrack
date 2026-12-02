@@ -2,7 +2,7 @@
 
 This Windows x64 OBS module registers the `soundtrack_route_audio` audio input. Choose Game, Media, or Voice under **Route**. Set **SoundTrack Executable** on one source to the desktop executable. OBS starts it in the background after loading and closes the instance it started when OBS exits. The plugin displays Simplified Chinese for the Simplified and Traditional Chinese OBS locales and English for all other locales. One receiver connection subscribes to all three routes and dispatches each frame to every OBS source configured for that route.
 
-The plugin targets OBS Studio 31.1.2 and generates its libobs ABI bindings from the matching official OBS headers. Building requires Rust `x86_64-pc-windows-msvc`, LLVM `libclang`, and OBS 31.1.2 source/build headers. `OBS_INCLUDE_DIRS` must contain the `libobs` header directory and any generated OBS include directories, separated with the normal Windows path separator.
+The plugin targets OBS Studio 31.1.2 and generates its libobs ABI bindings from the matching official OBS headers. Building requires Rust `x86_64-pc-windows-msvc`, LLVM `libclang`, and OBS 31.1.2 source/build headers. Set `OBS_INCLUDE_DIRS` to a semicolon-separated list containing the `libobs` header directory and the generated OBS include directories.
 
 Run these commands from the repository root:
 

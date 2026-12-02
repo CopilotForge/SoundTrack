@@ -1,6 +1,6 @@
 [package]
 name = "soundtrack-desktop"
-version = "0.2.0"
+version = "0.1.0"
 description = "SoundTrack application audio routing console"
 authors = ["Cola-Ace"]
 edition = "2024"

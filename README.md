@@ -19,19 +19,17 @@ SoundTrack combines a Rust audio engine, a GPUI desktop mixer, and a companion O
 
 Explorer and system sound sessions are excluded. Voice is for application audio, such as voice chat; microphone capture and routing individual browser tabs are outside the current feature set.
 
-## Requirements and status
+## Requirements
 
 - **Windows x64:** updated Windows 10 2004 (build 19041) or later, including Windows 10 22H2 and Windows 11. The app also probes Process Loopback initialization at runtime.
 - **OBS Studio 31.1.2 x64:** the plugin targets this version's headers and ABI.
 - Run SoundTrack and OBS under the same Windows user account.
 
-The project is in development. End-to-end audio capture, process isolation, and OBS loading/recording remain pending hardware verification. Use the capture diagnostic below and check a short OBS recording before relying on a setup.
-
 ## Get started
 
-Build the desktop executable and OBS plugin using the instructions below.
+Download both Windows x64 ZIP files from [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases). Extract the desktop ZIP into a folder where you want to keep `soundtrack-desktop.exe`. If you prefer to compile both binaries, see [Build from source](#build-from-source).
 
-1. With OBS closed, copy `soundtrack_obs_plugin.dll` into the OBS installation's `obs-plugins\64bit` directory, then start OBS.
+1. Close OBS and extract the plugin ZIP. Copy `obs-plugins\64bit\soundtrack_obs_plugin.dll` from the archive into the matching folder in your OBS installation, then start OBS.
 2. Add a **SoundTrack Route Audio** source. Set **SoundTrack Executable** to `soundtrack-desktop.exe` and select Game, Media, or Voice. The executable path is shared by all SoundTrack sources. The plugin follows the language in OBS under **Settings → General → Language**.
 3. Open SoundTrack from its tray icon and click **English** in the upper right to switch from the default Simplified Chinese. Play audio in your apps and assign them to the desired routes. Use **Add app** to create a rule for an app that is offline.
 4. Add one OBS source for each route you need. Check that the SoundTrack meters and corresponding OBS sources receive audio.
@@ -55,7 +53,7 @@ Use PowerShell 7 on Windows with:
 ### Desktop app
 
 ```powershell
-git clone https://github.com/Cola-Ace/SoundTrack.git
+git clone https://github.com/CopilotForge/SoundTrack.git
 cd SoundTrack
 cargo run --locked -p soundtrack-desktop
 ```
