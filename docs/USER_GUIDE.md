@@ -9,11 +9,11 @@ Use SoundTrack to send game audio, music, and voice chat to separate sources in 
 - Use an updated 64-bit Windows 10 version 2004 (build 19041) or later, or 64-bit Windows 11.
 - Use OBS Studio 31.1.2 x64 and the SoundTrack plugin built for that version.
 - Run SoundTrack and OBS under the same Windows user account.
-- Download the desktop and OBS plugin ZIPs from [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases), then extract both.
+- Download the Windows x64 ZIP from [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases), then extract it.
 
 ## Start SoundTrack
 
-Open `soundtrack-desktop.exe` from the extracted desktop ZIP. If you are building from source, see [Run and build from source](#run-and-build-from-source).
+Open `soundtrack-desktop.exe` from the root of the extracted ZIP. If you are building from source, see [Run and build from source](#run-and-build-from-source).
 
 When you open SoundTrack, it starts finding apps, capturing audio, and mixing the routes. **Audio capture ready** at the top of the mixer means the startup capture check passed. If OBS launches SoundTrack, it starts in the system tray and exits when OBS exits.
 
@@ -56,7 +56,7 @@ If the app row reports a conflict between parent and child processes, check whet
 ### Install the plugin
 
 1. Close OBS.
-2. Find `soundtrack_obs_plugin.dll` under `obs-plugins\64bit` in the extracted plugin ZIP, or under `target\release` if you built it from source.
+2. Find `soundtrack_obs_plugin.dll` under `obs-plugins\64bit` in the extracted ZIP, or under `target\release` if you built it from source.
 3. Copy the DLL into the OBS installation's `obs-plugins\64bit` folder, for example `C:\Program Files\obs-studio\obs-plugins\64bit`.
 4. Start OBS.
 
@@ -73,7 +73,7 @@ OBS starts SoundTrack in the background after loading or when you apply the sour
 
 - **Waiting for SoundTrack** means the plugin has yet to connect.
 - **Connected to SoundTrack** means the audio connection is ready.
-- If the connection closes, the plugin tries to reconnect. If it reports incompatible protocol versions, update both components using the ZIPs from the same release.
+- If the connection closes, the plugin tries to reconnect. If it reports incompatible protocol versions, update both components from the same ZIP.
 
 Set OBS to 48 kHz. Disable overlapping Desktop Audio and application audio capture sources and leave monitoring off for the SoundTrack sources to avoid capturing or hearing the same audio twice.
 

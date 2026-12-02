@@ -27,9 +27,9 @@ Explorer 和系统声音会话不参与捕获。Voice 用于语音聊天等应�
 
 ## 开始使用
 
-从 [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases) 下载 Windows x64 桌面端和 OBS 插件的两个 ZIP 包。将桌面端解压到准备长期存放 `soundtrack-desktop.exe` 的目录。需要自行编译时，参阅[从源码构建](#从源码构建)。
+从 [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases) 下载 Windows x64 ZIP 包。将它解压到准备长期存放 `soundtrack-desktop.exe` 的目录。需要自行编译时，参阅[从源码构建](#从源码构建)。
 
-1. 退出 OBS，解压插件 ZIP，将包内 `obs-plugins\64bit\soundtrack_obs_plugin.dll` 复制到 OBS 安装目录下的同名文件夹，然后启动 OBS。
+1. 退出 OBS，将解压后的 `obs-plugins\64bit\soundtrack_obs_plugin.dll` 复制到 OBS 安装目录下的同名文件夹，然后启动 OBS。
 2. 添加 **SoundTrack 路由音频** 源，在属性的 **SoundTrack 程序位置** 中选择 `soundtrack-desktop.exe`，并选择 Game、Media 或 Voice。所有 SoundTrack 源共用该程序位置。插件跟随 OBS 的 **设置 → 常规 → 语言**。
 3. 从托盘图标打开 SoundTrack，让应用播放声音，再将它们分配到所需路由。使用 **添加应用** 可为尚未运行的 `.exe` 创建规则。桌面端默认使用简体中文，点击右上角的 **English** 可切换到英文。
 4. 在 OBS 中为所需路由分别添加来源，确认 SoundTrack 电平和对应 OBS 音源均收到声音。

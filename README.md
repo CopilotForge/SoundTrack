@@ -27,9 +27,9 @@ Explorer and system sound sessions are excluded. Voice is for application audio,
 
 ## Get started
 
-Download both Windows x64 ZIP files from [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases). Extract the desktop ZIP into a folder where you want to keep `soundtrack-desktop.exe`. If you prefer to compile both binaries, see [Build from source](#build-from-source).
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases). Extract it into a folder where you want to keep `soundtrack-desktop.exe`. To compile both binaries yourself, see [Build from source](#build-from-source).
 
-1. Close OBS and extract the plugin ZIP. Copy `obs-plugins\64bit\soundtrack_obs_plugin.dll` from the archive into the matching folder in your OBS installation, then start OBS.
+1. Close OBS. Copy the extracted `obs-plugins\64bit\soundtrack_obs_plugin.dll` into the matching folder in your OBS installation, then start OBS.
 2. Add a **SoundTrack Route Audio** source. Set **SoundTrack Executable** to `soundtrack-desktop.exe` and select Game, Media, or Voice. The executable path is shared by all SoundTrack sources. The plugin follows the language in OBS under **Settings → General → Language**.
 3. Open SoundTrack from its tray icon and click **English** in the upper right to switch from the default Simplified Chinese. Play audio in your apps and assign them to the desired routes. Use **Add app** to create a rule for an app that is offline.
 4. Add one OBS source for each route you need. Check that the SoundTrack meters and corresponding OBS sources receive audio.

@@ -9,11 +9,11 @@ SoundTrack 由桌面端和 OBS 插件组成：桌面端发现正在播放声音�
 - Windows x64：更新后的 Windows 10 2004（build 19041）及以上版本，或 Windows 11。
 - OBS Studio 31.1.2 x64，以及匹配的 SoundTrack OBS 插件。
 - SoundTrack 和 OBS 在同一 Windows 用户账户下运行。
-- 从 [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases) 下载桌面端和 OBS 插件的两个 ZIP 包并解压。
+- 从 [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases) 下载 Windows x64 ZIP 包并解压。
 
 ## 启动 SoundTrack 桌面端
 
-运行桌面端 ZIP 解压后的 `soundtrack-desktop.exe`。如果需要从源码构建，请参阅[从源码启动和构建](#从源码启动和构建)。
+运行解压目录根部的 `soundtrack-desktop.exe`。如果需要从源码构建，请参阅[从源码启动和构建](#从源码启动和构建)。
 
 手动启动 SoundTrack 时，应用发现、音频捕获、路由混音和本地 OBS 音频连接会自动启动。主窗口顶部显示捕获状态；“音频捕获已就绪”表示当前捕获探测通过。OBS 插件启动的实例不会显示主窗口，会留在系统托盘；正常退出 OBS 时，该实例也会退出。
 
@@ -54,7 +54,7 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 ### 安装插件
 
 1. 退出 OBS。
-2. 在解压后的插件目录中找到 `obs-plugins\64bit\soundtrack_obs_plugin.dll`。从源码构建时，DLL 位于 `target\release`。
+2. 在解压目录中找到 `obs-plugins\64bit\soundtrack_obs_plugin.dll`。从源码构建时，DLL 位于 `target\release`。
 3. 将 DLL 复制到 OBS 安装目录的 `obs-plugins\64bit` 文件夹，例如 `C:\Program Files\obs-studio\obs-plugins\64bit`。
 4. 启动 OBS。
 
@@ -71,7 +71,7 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 
 - “等待 SoundTrack 连接”：尚未连上桌面端。
 - “已连接 SoundTrack”：插件已连上桌面端。
-- 音频连接关闭后，插件会自动重连。如果提示协议版本不兼容，请用同一版本的两个 ZIP 包更新桌面端和插件。
+- 音频连接关闭后，插件会自动重连。如果提示协议版本不兼容，请用同一个 ZIP 包更新桌面端和插件。
 
 如果 SoundTrack 在 OBS 启动前已经由用户手动打开，插件不会抢到前台；OBS 退出时也不会关闭这个手动启动的实例。确认桌面端的对应路由有电平后，OBS 中同一路由的音频源才会收到音频。之后可像其他 OBS 音频源一样将它用于录制或直播。
 
