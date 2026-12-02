@@ -6,6 +6,8 @@
 
 SoundTrack 由 Rust 音频引擎、GPUI 桌面调音台和配套 OBS 插件组成。通过 WASAPI Process Loopback 捕获应用进程树，再通过本地命名管道向 OBS 传输 48 kHz、双声道 Float32 音频，无需虚拟音频设备。桌面端和 OBS 插件均支持简体中文和英文。
 
+![SoundTrack 桌面调音台，显示 Game、Media 和 Voice 三路音频](docs/screenshots/soundtrack-zh-CN.jpg)
+
 ## 功能
 
 - 自动发现有音频会话的应用；未配置的应用默认进入 Game。
