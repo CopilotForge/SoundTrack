@@ -8,4 +8,4 @@ mod support;
 pub use capture::{capture, capture_stream, write_wav};
 
 #[cfg(windows)]
-pub use support::{CaptureSupport, probe_capture};
+pub use support::{CaptureProbeError, CaptureSupport, probe_capture};

@@ -4,7 +4,7 @@
 
 将 Windows 应用音频分配到 **Game、Media、Voice** 三路，在 OBS 中作为独立音频源使用。调整观众听到的混音，同时保持自己听到的原应用音量不变。
 
-SoundTrack 由 Rust 音频引擎、GPUI 桌面调音台和配套 OBS 插件组成。通过 WASAPI Process Loopback 捕获应用进程树，再通过本地命名管道向 OBS 传输 48 kHz、双声道 Float32 音频，无需虚拟音频设备。桌面界面为简体中文。
+SoundTrack 由 Rust 音频引擎、GPUI 桌面调音台和配套 OBS 插件组成。通过 WASAPI Process Loopback 捕获应用进程树，再通过本地命名管道向 OBS 传输 48 kHz、双声道 Float32 音频，无需虚拟音频设备。桌面端和 OBS 插件均支持简体中文和英文。
 
 ## 功能
 
@@ -30,18 +30,18 @@ Explorer 和系统声音会话不参与捕获。Voice 用于语音聊天等应�
 按下方说明构建桌面程序和 OBS 插件。
 
 1. 退出 OBS，将 `soundtrack_obs_plugin.dll` 复制到 OBS 安装目录的 `obs-plugins\64bit`，然后启动 OBS。
-2. 添加 **SoundTrack 路由音频** 源，在属性的 **SoundTrack 程序位置** 中选择 `soundtrack-desktop.exe`，并选择 Game、Media 或 Voice。所有 SoundTrack 源共用该程序位置。
-3. 从托盘图标打开 SoundTrack，让应用播放声音，再将它们分配到所需路由。使用 **添加应用** 可为尚未运行的 `.exe` 创建规则。
+2. 添加 **SoundTrack 路由音频** 源，在属性的 **SoundTrack 程序位置** 中选择 `soundtrack-desktop.exe`，并选择 Game、Media 或 Voice。所有 SoundTrack 源共用该程序位置。插件跟随 OBS 的 **设置 → 常规 → 语言**。
+3. 从托盘图标打开 SoundTrack，让应用播放声音，再将它们分配到所需路由。使用 **添加应用** 可为尚未运行的 `.exe` 创建规则。桌面端默认使用简体中文，点击右上角的 **English** 可切换到英文。
 4. 在 OBS 中为所需路由分别添加来源，确认 SoundTrack 电平和对应 OBS 音源均收到声音。
 5. 为避免重复收音，关闭与这些应用重叠的 OBS 桌面音频、应用音频捕获，并关闭这些源的音频监听。OBS 采样率使用 48 kHz。
 
 OBS 加载已配置的源后会静默启动 SoundTrack；在源属性中设置程序路径并应用也会触发启动。用户手动启动的实例会在 OBS 退出后继续运行。最小化桌面窗口可驻留托盘；关闭窗口或选择 **退出 SoundTrack** 会退出应用。
 
-配置自动保存到 `%APPDATA%\SoundTrack\config.json`。增益与静音仅影响发送给 OBS 的 SoundTrack 混音，不改变原应用的播放音量。
+语言偏好等设置自动保存到 `%APPDATA%\SoundTrack\config.json`。增益与静音仅调节发送给 OBS 的 SoundTrack 混音，原应用保持原有播放音量。
 
 需要分轨录制时，可在 OBS「高级音频属性」中将三路都分配到音轨 1，再分别将 Game 分配到音轨 2、Media 分配到音轨 3、Voice 分配到音轨 4，并在录制输出设置中启用这些音轨。
 
-更多操作与故障排查见[简体中文使用指南](docs/USER_GUIDE.zh-CN.md)。
+更多操作与故障排查见[使用指南](docs/USER_GUIDE.zh-CN.md)。
 
 ## 从源码构建
 

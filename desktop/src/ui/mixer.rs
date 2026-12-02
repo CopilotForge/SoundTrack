@@ -4,6 +4,7 @@ use std::time::Duration;
 use async_channel::{Receiver, Sender};
 use gpui_kit::{Context, Task};
 
+use crate::language::{ActionError, Language};
 use crate::model::{AppSnapshot, Route};
 use crate::service::SoundTrackService;
 
@@ -19,28 +20,36 @@ pub enum Action {
 }
 
 impl Action {
-  fn run(self, service: &SoundTrackService) -> Result<AppSnapshot, String> {
+  fn run(self, service: &SoundTrackService) -> Reply {
     match self {
-      Self::Refresh => service.refresh_now(),
+      Self::Refresh => Ok(service.refresh_now()?),
       Self::Move(id, route) => service.move_application(&id, route),
       Self::Exclude(id, excluded) => service.set_application_excluded(&id, excluded),
-      Self::Remove(id) => service.remove_application_rule(&id),
+      Self::Remove(id) => Ok(service.remove_application_rule(&id)?),
       Self::Add(path, route) => service.add_offline_application(&path, route),
-      Self::FileNameFallback(enabled) => service.set_file_name_fallback_enabled(enabled),
-      Self::RouteControls(route, gain, muted) => service.set_route_controls(route, gain, muted),
-      Self::ReadSnapshot => service.snapshot(),
+      Self::FileNameFallback(enabled) => Ok(service.set_file_name_fallback_enabled(enabled)?),
+      Self::RouteControls(route, gain, muted) => {
+        Ok(service.set_route_controls(route, gain, muted)?)
+      }
+      Self::ReadSnapshot => Ok(service.snapshot()?),
     }
   }
 }
 
-type Reply = Result<AppSnapshot, String>;
-type Request = (Action, Sender<Reply>);
+type Reply = Result<AppSnapshot, ActionError>;
+
+enum Request {
+  Run(Action, Sender<Reply>),
+  SetLanguage(Language, Sender<Result<(), ActionError>>),
+}
 
 pub struct Mixer {
   pub service: SoundTrackService,
   requests: Sender<Request>,
   controls: [Controls; 3],
-  pub error: Option<String>,
+  pub language: Language,
+  pub switching_language: bool,
+  pub error: Option<ActionError>,
 }
 
 #[derive(Default)]
@@ -52,12 +61,19 @@ struct Controls {
 }
 
 impl Mixer {
-  pub fn new(service: SoundTrackService) -> Self {
+  pub fn new(service: SoundTrackService, language: Language) -> Self {
     let (requests, queue) = async_channel::unbounded::<Request>();
     let worker = service.clone();
     thread::spawn(move || {
-      while let Ok((action, reply)) = queue.recv_blocking() {
-        let _ = reply.send_blocking(action.run(&worker));
+      while let Ok(request) = queue.recv_blocking() {
+        match request {
+          Request::Run(action, reply) => {
+            let _ = reply.send_blocking(action.run(&worker));
+          }
+          Request::SetLanguage(language, reply) => {
+            let _ = reply.send_blocking(worker.set_language(language));
+          }
+        }
       }
     });
     let snapshot = service.snapshot().expect("read initial SoundTrack state");
@@ -77,6 +93,8 @@ impl Mixer {
       service,
       requests,
       controls,
+      language,
+      switching_language: false,
       error: None,
     }
   }
@@ -85,9 +103,40 @@ impl Mixer {
     let (send, reply) = async_channel::bounded(1);
     self
       .requests
-      .try_send((action, send))
+      .try_send(Request::Run(action, send))
       .expect("SoundTrack action worker is running");
     reply
+  }
+
+  pub fn toggle_language(&mut self, cx: &mut Context<Self>) {
+    if self.switching_language {
+      return;
+    }
+    let language = self.language.other();
+    let (send, reply) = async_channel::bounded(1);
+    self
+      .requests
+      .try_send(Request::SetLanguage(language, send))
+      .expect("SoundTrack action worker is running");
+    self.switching_language = true;
+    self.error = None;
+    cx.notify();
+    cx.spawn(async move |mixer, cx| {
+      let result = reply.recv().await;
+      let _ = mixer.update(cx, |mixer, cx| {
+        mixer.switching_language = false;
+        match result {
+          Ok(Ok(())) => {
+            mixer.language = language;
+            language.apply_to_components();
+          }
+          Ok(Err(error)) => mixer.error = Some(error),
+          Err(_) => {}
+        }
+        cx.notify();
+      });
+    })
+    .detach();
   }
 
   pub fn controls(&self, route: Route) -> (u8, bool) {
@@ -127,8 +176,8 @@ impl Mixer {
     let reply = self.submit(Action::RouteControls(route, gain, muted));
     cx.spawn(async move |mixer, cx| {
       if let Ok(Err(error)) = reply.recv().await {
-        eprintln!("无法保存路由设置：{error}");
         let _ = mixer.update(cx, |mixer, cx| {
+          eprintln!("{}", error.message(mixer.language));
           let controls = &mut mixer.controls[route as usize];
           if controls.revision == revision
             && let Ok(snapshot) = mixer.service.snapshot()

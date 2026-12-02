@@ -7,6 +7,8 @@ mod host;
 #[cfg(windows)]
 mod ipc;
 #[cfg(windows)]
+mod language;
+#[cfg(windows)]
 mod model;
 #[cfg(windows)]
 mod platform;

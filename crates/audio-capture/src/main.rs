@@ -23,7 +23,7 @@ fn run() -> Result<(), String> {
       return Err("usage: soundtrack-audio-capture --check".to_string());
     }
     println!("{}", CaptureSupport::current().windows_version);
-    probe_capture()?;
+    probe_capture().map_err(|error| error.to_string())?;
     println!("Process Loopback initialization succeeded (per-application capture).");
     return Ok(());
   }

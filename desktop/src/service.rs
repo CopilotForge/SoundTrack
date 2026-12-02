@@ -5,7 +5,10 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use soundtrack_audio_capture::{CaptureProbeError, CaptureSupport, probe_capture};
+
 use crate::audio::{AudioEngine, AudioPacket};
+use crate::language::{ActionError, CaptureIssue, Language, RouteConflict};
 use crate::model::{
   AppConfig, AppSnapshot, ApplicationRule, ApplicationSummary, DetectedApplication, Route,
   RouteMeter, RouteSummary, is_internal_process_name, is_shell_process_name, normalized_path,
@@ -22,11 +25,11 @@ struct ServiceInner {
   config: ConfigStore,
   snapshot: RwLock<AppSnapshot>,
   refresh_lock: parking_lot::Mutex<()>,
-  capture_probe_error: Mutex<Option<String>>,
+  capture_probe_error: Mutex<Option<CaptureIssue>>,
   capture_probe_running: AtomicBool,
   engine: AudioEngine,
   capture_workers: parking_lot::Mutex<HashMap<u32, CaptureWorker>>,
-  worker_errors: Arc<parking_lot::Mutex<HashMap<u32, String>>>,
+  worker_errors: Arc<parking_lot::Mutex<HashMap<u32, CaptureIssue>>>,
 }
 
 struct CaptureWorker {
@@ -40,7 +43,7 @@ struct EffectiveRoute {
   route: Route,
   automatic: bool,
   excluded: bool,
-  conflict: Option<String>,
+  conflict: Option<RouteConflict>,
 }
 
 struct CapturePlan {
@@ -54,7 +57,7 @@ impl CaptureWorker {
     pid: u32,
     route: Route,
     engine: AudioEngine,
-    errors: Arc<parking_lot::Mutex<HashMap<u32, String>>>,
+    errors: Arc<parking_lot::Mutex<HashMap<u32, CaptureIssue>>>,
   ) -> Self {
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = stop.clone();
@@ -76,7 +79,8 @@ impl CaptureWorker {
         }
         let message = result
           .err()
-          .unwrap_or_else(|| "Process Loopback capture stream stopped unexpectedly".to_string());
+          .map(CaptureIssue::Stream)
+          .unwrap_or(CaptureIssue::StreamStopped);
         errors.lock().insert(pid, message);
         for _ in 0..20 {
           if thread_stop.load(Ordering::Relaxed) {
@@ -113,12 +117,16 @@ impl SoundTrackService {
     let config = ConfigStore::load()?;
     let initial_config = config.get()?;
     let config_path = config.path().to_string_lossy().into_owned();
-    let support_error = capture_system_support().err();
-    let initial_error = support_error.or_else(|| Some("正在检测音频捕获能力".to_string()));
+    let support = CaptureSupport::current();
+    let initial_error = if support.supported {
+      CaptureIssue::Checking
+    } else {
+      CaptureIssue::Unsupported(support.windows_version.clone())
+    };
     let snapshot = AppSnapshot {
-      capture_supported: capture_system_support().is_ok(),
+      capture_supported: support.supported,
       capture_available: false,
-      capture_error: initial_error.clone(),
+      capture_error: Some(initial_error.clone()),
       file_name_fallback_enabled: initial_config.file_name_fallback_enabled,
       applications: Vec::new(),
       routes: Route::ALL
@@ -138,7 +146,7 @@ impl SoundTrackService {
         config,
         snapshot: RwLock::new(snapshot),
         refresh_lock: parking_lot::Mutex::new(()),
-        capture_probe_error: Mutex::new(initial_error),
+        capture_probe_error: Mutex::new(Some(initial_error)),
         capture_probe_running: AtomicBool::new(false),
         engine: AudioEngine::new(initial_config.routes),
         capture_workers: parking_lot::Mutex::new(HashMap::new()),
@@ -177,6 +185,19 @@ impl SoundTrackService {
     })
   }
 
+  pub fn language(&self) -> Result<Language, String> {
+    Ok(self.inner.config.get()?.language)
+  }
+
+  pub fn set_language(&self, language: Language) -> Result<(), ActionError> {
+    self
+      .inner
+      .config
+      .update(|config| config.language = language)
+      .map_err(ActionError::SaveLanguage)?;
+    Ok(())
+  }
+
   pub fn snapshot(&self) -> Result<AppSnapshot, String> {
     self
       .inner
@@ -201,8 +222,7 @@ impl SoundTrackService {
   }
 
   fn probe_capture_async(&self) {
-    if let Err(error) = capture_system_support() {
-      self.set_capture_probe(Some(error));
+    if !CaptureSupport::current().supported {
       return;
     }
     if self
@@ -213,11 +233,16 @@ impl SoundTrackService {
     {
       return;
     }
-    self.set_capture_probe(Some("正在检测音频捕获能力".to_string()));
+    self.set_capture_probe(Some(CaptureIssue::Checking));
     self.refresh();
     let service = self.clone();
     thread::spawn(move || {
-      service.set_capture_probe(probe_capture().err());
+      service.set_capture_probe(probe_capture().err().map(|error| match error {
+        CaptureProbeError::Unsupported { version } => CaptureIssue::Unsupported(version),
+        CaptureProbeError::Initialization { version, detail } => {
+          CaptureIssue::ProbeFailed { version, detail }
+        }
+      }));
       service
         .inner
         .capture_probe_running
@@ -231,22 +256,16 @@ impl SoundTrackService {
     let config = match self.inner.config.get() {
       Ok(config) => config,
       Err(error) => {
-        self.set_error(error);
+        self.set_error(CaptureIssue::Runtime(error));
         return;
       }
     };
     self.inner.engine.set_controls(config.routes.clone());
 
-    #[cfg(windows)]
     let (detected, discovery_error) = match crate::platform::discover_applications() {
       Ok(applications) => (applications, None),
-      Err(error) => (Vec::new(), Some(error)),
+      Err(error) => (Vec::new(), Some(CaptureIssue::Discovery(error))),
     };
-    #[cfg(not(windows))]
-    let (detected, discovery_error): (Vec<DetectedApplication>, Option<String>) = (
-      Vec::new(),
-      Some("SoundTrack 音频捕获目前仅支持 Windows".to_string()),
-    );
 
     let plan = build_capture_plan(&detected, &config);
     let capability_error = self
@@ -263,10 +282,15 @@ impl SoundTrackService {
 
     let mut applications = self.summarize_applications(&detected, &config, &plan);
     applications.sort_by(|left, right| {
-      left
-        .excluded
-        .cmp(&right.excluded)
-        .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+      left.excluded.cmp(&right.excluded).then_with(|| {
+        let fallback = config.language.unknown_app();
+        left
+          .name
+          .as_deref()
+          .unwrap_or(fallback)
+          .to_lowercase()
+          .cmp(&right.name.as_deref().unwrap_or(fallback).to_lowercase())
+      })
     });
     let routes = Route::ALL
       .into_iter()
@@ -281,7 +305,7 @@ impl SoundTrackService {
       .collect();
     let capture_error = capability_error.or(discovery_error);
     let snapshot = AppSnapshot {
-      capture_supported: capture_system_support().is_ok(),
+      capture_supported: CaptureSupport::current().supported,
       capture_available: capture_error.is_none(),
       capture_error,
       file_name_fallback_enabled: config.file_name_fallback_enabled,
@@ -312,9 +336,7 @@ impl SoundTrackService {
         let route = effective.map_or(fallback.0, |value| value.route);
         let automatic = effective.map_or(fallback.1, |value| value.automatic);
         let excluded = effective.map_or(fallback.2, |value| value.excluded);
-        let conflict = effective
-          .and_then(|value| value.conflict.clone())
-          .or(fallback.3);
+        let conflict = effective.and_then(|value| value.conflict).or(fallback.3);
         let capture_error = app
           .pids
           .iter()
@@ -349,12 +371,8 @@ impl SoundTrackService {
           .file_name
           .as_deref()
           .or(rule.executable_path.as_deref())
-          .unwrap_or("未知应用")
-          .rsplit(['\\', '/'])
-          .next()
-          .unwrap_or("未知应用")
-          .trim_end_matches(".exe")
-          .to_string(),
+          .and_then(|path| path.rsplit(['\\', '/']).next())
+          .map(|name| name.trim_end_matches(".exe").to_string()),
         executable_path: rule.executable_path.clone(),
         file_name: rule.file_name.clone(),
         window_title: rule.window_title.clone(),
@@ -420,29 +438,29 @@ impl SoundTrackService {
     &self,
     application_id: &str,
     route: Route,
-  ) -> Result<AppSnapshot, String> {
+  ) -> Result<AppSnapshot, ActionError> {
     let application = self
       .snapshot()?
       .applications
       .into_iter()
       .find(|application| application.id == application_id)
-      .ok_or_else(|| "应用已不在当前列表中".to_string())?;
+      .ok_or(ActionError::AppMissing)?;
     self.upsert_rule(rule_from_application(&application, Some(route), false))?;
     self.refresh();
-    self.snapshot()
+    Ok(self.snapshot()?)
   }
 
   pub fn set_application_excluded(
     &self,
     application_id: &str,
     excluded: bool,
-  ) -> Result<AppSnapshot, String> {
+  ) -> Result<AppSnapshot, ActionError> {
     let application = self
       .snapshot()?
       .applications
       .into_iter()
       .find(|application| application.id == application_id)
-      .ok_or_else(|| "应用已不在当前列表中".to_string())?;
+      .ok_or(ActionError::AppMissing)?;
     let config = self.inner.config.get()?;
     let existing = config
       .rules
@@ -460,15 +478,15 @@ impl SoundTrackService {
             .retain(|candidate| candidate.id != application_id);
         })?;
         self.refresh();
-        return self.snapshot();
+        return Ok(self.snapshot()?);
       }
       rule.excluded = false;
       self.upsert_rule(rule)?;
     } else {
-      return self.snapshot();
+      return Ok(self.snapshot()?);
     }
     self.refresh();
-    self.snapshot()
+    Ok(self.snapshot()?)
   }
 
   pub fn remove_application_rule(&self, application_id: &str) -> Result<AppSnapshot, String> {
@@ -479,18 +497,22 @@ impl SoundTrackService {
     self.snapshot()
   }
 
-  pub fn add_offline_application(&self, path: &str, route: Route) -> Result<AppSnapshot, String> {
+  pub fn add_offline_application(
+    &self,
+    path: &str,
+    route: Route,
+  ) -> Result<AppSnapshot, ActionError> {
     let executable = Path::new(path);
     if !executable.is_file()
       || !executable
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
     {
-      return Err("请选择有效的 .exe 文件".to_string());
+      return Err(ActionError::InvalidExecutable);
     }
     let executable_path = executable
       .canonicalize()
-      .map_err(|error| format!("读取可执行文件路径失败: {error}"))?
+      .map_err(|error| ActionError::ExecutablePath(error.to_string()))?
       .to_string_lossy()
       .into_owned()
       .trim_start_matches("\\\\?\\")
@@ -500,7 +522,7 @@ impl SoundTrackService {
       .and_then(|name| name.to_str())
       .map(str::to_string);
     if file_name.as_deref().is_some_and(is_shell_process_name) {
-      return Err("Explorer 属于系统外壳，不参与应用音频捕获；请选择需要录制的应用".to_string());
+      return Err(ActionError::Explorer);
     }
     let identity = normalized_path(&executable_path);
     let rule = ApplicationRule {
@@ -515,7 +537,7 @@ impl SoundTrackService {
     };
     self.upsert_rule(rule)?;
     self.refresh();
-    self.snapshot()
+    Ok(self.snapshot()?)
   }
 
   pub fn set_route_controls(
@@ -561,14 +583,14 @@ impl SoundTrackService {
     Ok(())
   }
 
-  fn set_error(&self, error: String) {
+  fn set_error(&self, error: CaptureIssue) {
     if let Ok(mut snapshot) = self.inner.snapshot.write() {
       snapshot.capture_available = false;
       snapshot.capture_error = Some(error);
     }
   }
 
-  fn set_capture_probe(&self, error: Option<String>) {
+  fn set_capture_probe(&self, error: Option<CaptureIssue>) {
     if let Ok(mut current) = self.inner.capture_probe_error.lock() {
       *current = error;
     }
@@ -645,18 +667,17 @@ impl CapturePlan {
       if active_ancestors.is_empty() {
         continue;
       }
-      if child.conflict.is_some() {
-        let conflict = child.conflict.clone().unwrap_or_default();
+      if let Some(conflict) = child.conflict {
         for parent_index in active_ancestors {
-          resolved[parent_index].conflict = Some(conflict.clone());
+          resolved[parent_index].conflict = Some(conflict);
         }
         continue;
       }
       if child.excluded {
-        let conflict = "进程树包含已排除的子应用，无法可靠隔离".to_string();
-        resolved[index].conflict = Some(conflict.clone());
+        let conflict = RouteConflict::ExcludedChild;
+        resolved[index].conflict = Some(conflict);
         for parent_index in active_ancestors {
-          resolved[parent_index].conflict = Some(conflict.clone());
+          resolved[parent_index].conflict = Some(conflict);
         }
         continue;
       }
@@ -679,10 +700,10 @@ impl CapturePlan {
           .collect::<Vec<_>>()
       };
       if !conflicting_ancestors.is_empty() {
-        let conflict = "父子进程树跨越了不同路由，已暂停冲突捕获".to_string();
-        resolved[index].conflict = Some(conflict.clone());
+        let conflict = RouteConflict::AcrossRoutes;
+        resolved[index].conflict = Some(conflict);
         for parent_index in conflicting_ancestors {
-          resolved[parent_index].conflict = Some(conflict.clone());
+          resolved[parent_index].conflict = Some(conflict);
         }
       } else if child.automatic {
         if let Some(route) = parent_routes.first() {
@@ -692,12 +713,12 @@ impl CapturePlan {
     }
 
     for index in 0..detected.len() {
-      let Some(conflict) = resolved[index].conflict.clone() else {
+      let Some(conflict) = resolved[index].conflict else {
         continue;
       };
       for parent_index in ancestor_applications(index, detected, &pid_to_application) {
         if !resolved[parent_index].excluded && resolved[parent_index].conflict.is_none() {
-          resolved[parent_index].conflict = Some(conflict.clone());
+          resolved[parent_index].conflict = Some(conflict);
         }
       }
     }
@@ -820,7 +841,10 @@ fn is_internal_application(application: &DetectedApplication) -> bool {
     .file_name
     .as_deref()
     .is_some_and(is_internal_process_name)
-    || application.name.eq_ignore_ascii_case("SoundTrack")
+    || application
+      .name
+      .as_deref()
+      .is_some_and(|name| name.eq_ignore_ascii_case("SoundTrack"))
     || application.pids.contains(&std::process::id())
 }
 
@@ -840,28 +864,6 @@ fn build_capture_plan(detected: &[DetectedApplication], config: &AppConfig) -> C
   CapturePlan::build(detected, config)
 }
 
-fn capture_system_support() -> Result<(), String> {
-  #[cfg(windows)]
-  {
-    soundtrack_audio_capture::CaptureSupport::current().ensure_supported()
-  }
-  #[cfg(not(windows))]
-  {
-    Err("SoundTrack 音频捕获目前仅支持 Windows".to_string())
-  }
-}
-
-fn probe_capture() -> Result<(), String> {
-  #[cfg(windows)]
-  {
-    soundtrack_audio_capture::probe_capture()
-  }
-  #[cfg(not(windows))]
-  {
-    Err("SoundTrack 音频捕获目前仅支持 Windows".to_string())
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -869,7 +871,7 @@ mod tests {
   fn application(name: &str, pid: u32, ancestors: &[u32]) -> DetectedApplication {
     DetectedApplication {
       id: name.to_string(),
-      name: name.to_string(),
+      name: Some(name.to_string()),
       executable_path: Some(format!("C:\\Apps\\{name}")),
       file_name: Some(name.to_string()),
       pids: vec![pid],

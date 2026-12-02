@@ -14,6 +14,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
 use windows::core::{PCWSTR, w};
 
+use crate::language::Language;
 use crate::service::SoundTrackService;
 use crate::ui::{Console, Mixer};
 
@@ -99,6 +100,7 @@ pub fn run() -> Result<(), String> {
   };
 
   let service = SoundTrackService::new()?;
+  let language = service.language()?;
   let (commands, requests) = async_channel::unbounded();
   let _instance = instance.listen(commands.clone());
   if matches!(command, Command::Open) {
@@ -111,25 +113,48 @@ pub fn run() -> Result<(), String> {
     .with_windowing(WindowingRequest::Headless)
     .run(move |cx| {
       gpui_kit::init(cx);
-      gpui_kit::component::set_locale("zh-CN");
+      language.apply_to_components();
       gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
-      let tray = match create_tray(commands.clone()) {
+      let (tray, open_item, quit_item) = match create_tray(commands.clone(), language) {
         Ok(tray) => tray,
         Err(error) => {
-          show_error(&format!("无法创建系统托盘：{error}"));
+          show_error(&format!(
+            "{} {error}",
+            language.text(
+              "无法创建系统托盘。",
+              "Could not create the system tray icon."
+            )
+          ));
           cx.quit();
           return;
         }
       };
       service.start();
-      let mixer = cx.new(|_| Mixer::new(service));
+      let mixer = cx.new(|_| Mixer::new(service, language));
+      let mut tray_language = language;
+      let tray_labels = cx.observe(&mixer, move |mixer, cx| {
+        let language = mixer.read(cx).language;
+        if language != tray_language {
+          tray_language = language;
+          open_item.set_text(language.text("打开 SoundTrack", "Open SoundTrack"));
+          quit_item.set_text(language.text("退出 SoundTrack", "Quit SoundTrack"));
+        }
+      });
 
       cx.spawn(async move |cx| {
+        let _tray_labels = tray_labels;
         while let Ok(command) = requests.recv().await {
           match command {
             Command::Open => {
               if let Err(error) = open_console(&mixer, &commands, cx).await {
-                show_error(&format!("无法打开 SoundTrack 窗口：{error}"));
+                let language = cx.update(|cx| mixer.read(cx).language);
+                show_error(&format!(
+                  "{} {error}",
+                  language.text(
+                    "无法打开 SoundTrack 窗口。",
+                    "Could not open the SoundTrack window."
+                  )
+                ));
               }
             }
             Command::Quit => {
@@ -195,13 +220,28 @@ async fn open_console(
   })
 }
 
-fn create_tray(commands: async_channel::Sender<Command>) -> gpui_kit::Result<TrayIcon> {
+fn create_tray(
+  commands: async_channel::Sender<Command>,
+  language: Language,
+) -> gpui_kit::Result<(TrayIcon, MenuItem, MenuItem)> {
   let pixels = image::load_from_memory(include_bytes!("../icons/tray-icon.png"))?.into_rgba8();
   let (width, height) = pixels.dimensions();
   let icon = Icon::from_rgba(pixels.into_raw(), width, height)?;
   let menu = Menu::new();
-  menu.append(&MenuItem::with_id("open", "打开 SoundTrack", true, None))?;
-  menu.append(&MenuItem::with_id("quit", "退出 SoundTrack", true, None))?;
+  let open_item = MenuItem::with_id(
+    "open",
+    language.text("打开 SoundTrack", "Open SoundTrack"),
+    true,
+    None,
+  );
+  let quit_item = MenuItem::with_id(
+    "quit",
+    language.text("退出 SoundTrack", "Quit SoundTrack"),
+    true,
+    None,
+  );
+  menu.append(&open_item)?;
+  menu.append(&quit_item)?;
   let tray_commands = commands.clone();
   TrayIconEvent::set_event_handler(Some(move |event| {
     if matches!(
@@ -223,14 +263,13 @@ fn create_tray(commands: async_channel::Sender<Command>) -> gpui_kit::Result<Tra
     };
     let _ = commands.try_send(command);
   }));
-  Ok(
-    TrayIconBuilder::new()
-      .with_tooltip("SoundTrack")
-      .with_icon(icon)
-      .with_menu(Box::new(menu))
-      .with_menu_on_left_click(false)
-      .build()?,
-  )
+  let tray = TrayIconBuilder::new()
+    .with_tooltip("SoundTrack")
+    .with_icon(icon)
+    .with_menu(Box::new(menu))
+    .with_menu_on_left_click(false)
+    .build()?;
+  Ok((tray, open_item, quit_item))
 }
 
 pub fn show_error(message: &str) {

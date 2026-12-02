@@ -14,6 +14,7 @@ use gpui_kit::{
   px, relative, rgb,
 };
 
+use crate::language::{ActionError, Language};
 use crate::model::{AppSnapshot, ApplicationSummary, Route, RouteMeter};
 use mixer::Action;
 pub use mixer::Mixer;
@@ -28,6 +29,7 @@ const WARNING: u32 = 0xffbf87;
 
 pub struct Console {
   mixer: Entity<Mixer>,
+  language: Language,
   snapshot: AppSnapshot,
   search: Entity<InputState>,
   sliders: [Entity<SliderState>; 3],
@@ -36,7 +38,7 @@ pub struct Console {
   refreshing: bool,
   updating_fallback: bool,
   adding: bool,
-  add_error: Option<String>,
+  add_error: Option<ActionError>,
   _subscriptions: Vec<Subscription>,
   _poll: Task<()>,
 }
@@ -44,8 +46,9 @@ pub struct Console {
 impl Console {
   pub fn new(mixer: Entity<Mixer>, window: &mut Window, cx: &mut Context<Self>) -> Self {
     let service = mixer.read(cx).service.clone();
+    let language = mixer.read(cx).language;
     let snapshot = service.snapshot().expect("read SoundTrack state");
-    let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索应用名、窗口标题或路径"));
+    let search = cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder(language)));
     let add_route = cx.new(|cx| {
       SelectState::new(
         Route::ALL
@@ -63,6 +66,7 @@ impl Console {
         }
       }),
       cx.observe_in(&mixer, window, |this, _, window, cx| {
+        this.sync_language(window, cx);
         this.sync_sliders(window, cx);
         cx.notify();
       }),
@@ -86,7 +90,9 @@ impl Console {
       }));
       slider
     });
-    let meters = service.meters().map(|meter| cx.new(|_| Meter(meter)));
+    let meters = service
+      .meters()
+      .map(|reading| cx.new(|_| Meter { reading, language }));
     let poll = {
       let meters = meters.each_ref().map(Entity::downgrade);
       let executor = cx.background_executor().clone();
@@ -96,8 +102,8 @@ impl Console {
           executor.timer(Duration::from_millis(100)).await;
           for (entity, next) in meters.iter().zip(service.meters()) {
             let _ = entity.update(cx, |meter, cx| {
-              if meter.0 != next {
-                meter.0 = next;
+              if meter.reading != next {
+                meter.reading = next;
                 cx.notify();
               }
             });
@@ -115,6 +121,7 @@ impl Console {
 
     Self {
       mixer,
+      language,
       snapshot,
       search,
       sliders,
@@ -143,6 +150,23 @@ impl Console {
       if slider.read(cx).value() != value {
         slider.update(cx, |slider, cx| slider.set_value(value, window, cx));
       }
+    }
+  }
+
+  fn sync_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    let language = self.mixer.read(cx).language;
+    if language == self.language {
+      return;
+    }
+    self.language = language;
+    self.search.update(cx, |search, cx| {
+      search.set_placeholder(search_placeholder(language), window, cx);
+    });
+    for meter in &self.meters {
+      meter.update(cx, |meter, cx| {
+        meter.language = language;
+        cx.notify();
+      });
     }
   }
 
@@ -187,10 +211,14 @@ impl Console {
   fn open_add_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     self.add_error = None;
     let console = cx.entity().downgrade();
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, _, cx| {
+      let Some(owner) = console.upgrade() else {
+        return dialog;
+      };
+      let language = owner.read(cx).language;
       let console = console.clone();
       dialog
-        .title("添加离线应用")
+        .title(language.text("添加离线应用", "Add offline app"))
         .width(px(440.))
         .content(move |content, _, cx| {
           let Some(console) = console.upgrade() else {
@@ -203,33 +231,44 @@ impl Console {
               .flex()
               .flex_col()
               .gap_3()
-              .child("为尚未运行的程序指定路由，程序启动后自动应用。")
-              .child(div().text_sm().child("默认路由"))
+              .child(language.text(
+                "为尚未运行的程序指定路由，程序启动后自动应用。",
+                "Choose the route to use when the app starts.",
+              ))
+              .child(
+                div()
+                  .text_sm()
+                  .child(language.text("默认路由", "Default route")),
+              )
               .child(Select::new(&this.add_route))
               .child(
                 Button::new("choose-exe")
-                  .label("选择 .exe 文件")
+                  .label(language.text("选择 .exe 文件", "Choose .exe file"))
                   .primary()
                   .loading(this.adding)
                   .on_click(move |_, window, cx| {
                     let _ = button_owner.update(cx, |this, cx| this.choose_exe(window, cx));
                   }),
               )
-              .when_some(this.add_error.clone(), |body, error| {
-                body.child(div().text_color(rgb(WARNING)).child(error))
+              .when_some(this.add_error.as_ref(), |body, error| {
+                body.child(
+                  div()
+                    .text_color(rgb(WARNING))
+                    .child(error.message(language)),
+                )
               })
-              .child(
-                div()
-                  .text_xs()
-                  .text_color(rgb(SECONDARY))
-                  .child(format!("配置保存于 {}", this.snapshot.config_path)),
-              ),
+              .child(div().text_xs().text_color(rgb(SECONDARY)).child(format!(
+                "{} {}",
+                language.text("配置保存于", "Settings saved to"),
+                this.snapshot.config_path,
+              ))),
           )
         })
     });
   }
 
   fn choose_exe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    let language = self.language;
     let route = Route::ALL[self
       .add_route
       .read(cx)
@@ -237,8 +276,8 @@ impl Console {
       .unwrap_or_default()
       .row];
     let picker = rfd::AsyncFileDialog::new()
-      .set_title("选择 Windows 应用程序")
-      .add_filter("Windows 应用程序", &["exe"])
+      .set_title(language.text("选择 Windows 应用程序", "Choose a Windows app"))
+      .add_filter(language.text("Windows 应用程序", "Windows apps"), &["exe"])
       .set_parent(window)
       .pick_file();
     let mixer = self.mixer.clone();
@@ -285,12 +324,22 @@ impl Console {
     has_query: bool,
     cx: &Context<Self>,
   ) -> impl IntoElement {
+    let language = self.language;
     let index = route as usize;
     let (gain, muted) = self.mixer.read(cx).controls(route);
     let (subtitle, accent) = match route {
-      Route::Game => ("游戏与默认应用", 0x80b7ff),
-      Route::Media => ("音乐、视频与浏览器", 0xbea3ff),
-      Route::Voice => ("语音与通话应用", 0x68dec1),
+      Route::Game => (
+        language.text("游戏与默认应用", "Games and default apps"),
+        0x80b7ff,
+      ),
+      Route::Media => (
+        language.text("音乐、视频与浏览器", "Music, video, and browsers"),
+        0xbea3ff,
+      ),
+      Route::Voice => (
+        language.text("语音与通话应用", "Voice chat and calls"),
+        0x68dec1,
+      ),
     };
     let sessions = applications
       .iter()
@@ -329,7 +378,7 @@ impl Console {
             div()
               .text_sm()
               .text_color(rgb(accent))
-              .child(format!("{} 个应用", applications.len())),
+              .child(language.app_count(applications.len())),
           ),
       )
       .child(self.meters[index].clone())
@@ -341,7 +390,11 @@ impl Console {
           .child(
             Button::new(("mute", index))
               .small()
-              .label(if muted { "取消静音" } else { "静音" })
+              .label(if muted {
+                language.text("取消静音", "Unmute")
+              } else {
+                language.text("静音", "Mute")
+              })
               .on_click(cx.listener(move |this, _, _, cx| {
                 this.mixer.update(cx, |mixer, cx| {
                   let (gain, muted) = mixer.controls(route);
@@ -349,12 +402,13 @@ impl Console {
                 });
               })),
           )
-          .child(
-            div().flex_1().min_w_0().child(
-              Slider::new(&self.sliders[index])
-                .accessibility_label(format!("{} 音量", route.label())),
-            ),
-          )
+          .child(div().flex_1().min_w_0().child(
+            Slider::new(&self.sliders[index]).accessibility_label(format!(
+              "{} {}",
+              route.label(),
+              language.text("音量", "volume")
+            )),
+          ))
           .child(
             div()
               .w(px(42.))
@@ -381,9 +435,9 @@ impl Console {
                 .text_sm()
                 .text_color(rgb(SECONDARY))
                 .child(if has_query {
-                  "没有匹配的应用"
+                  language.text("没有匹配的应用", "No matching apps")
                 } else {
-                  "等待应用播放声音"
+                  language.text("等待应用播放声音", "Waiting for apps to play audio")
                 }),
             )
           })
@@ -401,19 +455,28 @@ impl Console {
           .pt_3()
           .text_xs()
           .text_color(rgb(SECONDARY))
-          .child(format!("{sessions} 个音频会话")),
+          .child(language.session_count(sessions)),
       )
   }
 
   fn application_row(&self, app: &ApplicationSummary, cx: &Context<Self>) -> impl IntoElement {
+    let language = self.language;
+    let name = app
+      .name
+      .as_deref()
+      .unwrap_or_else(|| language.unknown_app());
     let subtitle = if !app.online {
-      "离线规则".to_string()
+      language.text("离线规则", "Offline rule").to_string()
     } else {
       app
         .window_title
         .clone()
         .or_else(|| app.file_name.clone())
-        .unwrap_or_else(|| format!("{} 个进程", app.pids.len()))
+        .unwrap_or_else(|| language.process_count(app.pids.len()))
+    };
+    let move_tooltip = match language {
+      Language::Chinese => format!("为 {name} 切换路由"),
+      Language::English => format!("Change route for {name}"),
     };
     let move_id = app.id.clone();
     let exclude_id = app.id.clone();
@@ -441,13 +504,17 @@ impl Console {
               .min_w_0()
               .truncate()
               .font_semibold()
-              .child(app.name.clone()),
+              .child(name.to_string()),
           )
           .child(
             div()
               .text_xs()
               .text_color(rgb(SECONDARY))
-              .child(if app.automatic { "自动" } else { "规则" }),
+              .child(if app.automatic {
+                language.text("自动", "Auto")
+              } else {
+                language.text("规则", "Rule")
+              }),
           ),
       )
       .child(
@@ -458,7 +525,15 @@ impl Console {
           .child(subtitle),
       )
       .when_some(
-        app.conflict.clone().or_else(|| app.capture_error.clone()),
+        app
+          .conflict
+          .map(|conflict| conflict.message(language).to_string())
+          .or_else(|| {
+            app
+              .capture_error
+              .as_ref()
+              .map(|error| error.message(language))
+          }),
         |row, warning| row.child(div().text_xs().text_color(rgb(WARNING)).child(warning)),
       )
       .child(
@@ -472,7 +547,7 @@ impl Console {
                 .small()
                 .label(current.label())
                 .icon(IconName::ChevronDown)
-                .tooltip(format!("移动 {} 到路由", app.name))
+                .tooltip(move_tooltip)
                 .disabled(app.capture_error.is_some())
                 .dropdown_menu(move |menu, _, _| {
                   Route::ALL.into_iter().fold(menu, |menu, route| {
@@ -495,7 +570,11 @@ impl Console {
             Button::new(SharedString::from(format!("exclude-{}", app.id)))
               .small()
               .ghost()
-              .label(if excluded { "恢复捕获" } else { "排除" })
+              .label(if excluded {
+                language.text("恢复捕获", "Resume capture")
+              } else {
+                language.text("排除", "Exclude")
+              })
               .on_click(cx.listener(move |this, _, _, cx| {
                 this.run_action(Action::Exclude(exclude_id.clone(), !excluded), cx);
               })),
@@ -506,9 +585,9 @@ impl Console {
                 .small()
                 .ghost()
                 .label(if excluded {
-                  "删除规则"
+                  language.text("删除规则", "Delete rule")
                 } else {
-                  "恢复默认"
+                  language.text("恢复默认", "Restore default")
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                   this.run_action(Action::Remove(remove_id.clone()), cx);
@@ -521,6 +600,7 @@ impl Console {
 
 impl Render for Console {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    let language = self.language;
     let query = self.search.read(cx).value().trim().to_lowercase();
     let mut routed: [Vec<&ApplicationSummary>; 3] = Default::default();
     let mut excluded = Vec::new();
@@ -529,7 +609,7 @@ impl Render for Console {
       if !app.excluded {
         total += 1;
       }
-      if !matches_search(app, &query) {
+      if !matches_search(app, &query, language) {
         continue;
       }
       if app.excluded {
@@ -539,11 +619,20 @@ impl Render for Console {
       }
     }
     let (status, status_color) = if self.snapshot.capture_available {
-      ("音频捕获已就绪", 0x68dec1)
+      (
+        language.text("音频捕获已就绪", "Audio capture ready"),
+        0x68dec1,
+      )
     } else if self.snapshot.capture_supported {
-      ("音频捕获尚未就绪", WARNING)
+      (
+        language.text("音频捕获尚未就绪", "Audio capture unavailable"),
+        WARNING,
+      )
     } else {
-      ("系统版本不支持捕获", WARNING)
+      (
+        language.text("系统版本不支持捕获", "Capture unsupported"),
+        WARNING,
+      )
     };
     let narrow = window.viewport_size().width < px(980.);
 
@@ -578,7 +667,7 @@ impl Render for Console {
                     div()
                       .text_sm()
                       .text_color(rgb(SECONDARY))
-                      .child("应用音频路由台"),
+                      .child(language.text("应用音频路由台", "App audio mixer")),
                   ),
               )
               .child(
@@ -597,9 +686,17 @@ impl Render for Console {
                       .child(status),
                   )
                   .child(
+                    Button::new("language")
+                      .label(language.text("English", "简体中文"))
+                      .loading(self.mixer.read(cx).switching_language)
+                      .on_click(cx.listener(|this, _, _, cx| {
+                        this.mixer.update(cx, |mixer, cx| mixer.toggle_language(cx));
+                      })),
+                  )
+                  .child(
                     Button::new("refresh")
                       .icon(IconName::RefreshCw)
-                      .label("刷新")
+                      .label(language.text("刷新", "Refresh"))
                       .loading(self.refreshing)
                       .on_click(cx.listener(|this, _, _, cx| this.run_action(Action::Refresh, cx))),
                   )
@@ -607,19 +704,19 @@ impl Render for Console {
                     Button::new("add")
                       .primary()
                       .icon(IconName::Plus)
-                      .label("添加应用")
+                      .label(language.text("添加应用", "Add app"))
                       .on_click(
                         cx.listener(|this, _, window, cx| this.open_add_dialog(window, cx)),
                       ),
                   ),
               ),
           )
-          .when_some(self.mixer.read(cx).error.clone(), |page, error| {
+          .when_some(self.mixer.read(cx).error.as_ref(), |page, error| {
             page.child(
-              notice().child(div().flex_1().child(error)).child(
+              notice().child(div().flex_1().child(error.message(language))).child(
                 Button::new("dismiss-error")
                   .small()
-                  .label("关闭")
+                  .label(language.text("关闭", "Dismiss"))
                   .on_click(cx.listener(|this, _, _, cx| {
                     this.mixer.update(cx, |mixer, cx| {
                       mixer.error = None;
@@ -629,14 +726,14 @@ impl Render for Console {
               ),
             )
           })
-          .when_some(self.snapshot.capture_error.clone(), |page, error| {
-            page.child(notice().child(div().flex_1().child(error)).when(
+          .when_some(self.snapshot.capture_error.as_ref(), |page, error| {
+            page.child(notice().child(div().flex_1().child(error.message(language))).when(
               self.snapshot.capture_supported,
               |div| {
                 div.child(
                   Button::new("retry")
                     .small()
-                    .label("重试")
+                    .label(language.text("重试", "Retry"))
                     .loading(self.refreshing)
                     .on_click(cx.listener(|this, _, _, cx| this.run_action(Action::Refresh, cx))),
                 )
@@ -648,12 +745,12 @@ impl Render for Console {
               .flex()
               .items_center()
               .justify_between()
-              .child(div().text_lg().font_semibold().child("音频路由"))
+              .child(div().text_lg().font_semibold().child(language.text("音频路由", "Audio routes")))
               .child(
                 div()
                   .text_sm()
                   .text_color(rgb(SECONDARY))
-                  .child(format!("{total} 个应用")),
+                  .child(language.app_count(total)),
               ),
           )
           .child(
@@ -668,8 +765,11 @@ impl Render for Console {
               )
               .child(
                 gpui_kit::component::switch::Switch::new("filename-fallback")
-                  .label("文件名回退匹配")
-                  .tooltip("允许匹配其他目录下的同名程序")
+                  .label(language.text("文件名回退匹配", "Filename fallback"))
+                  .tooltip(language.text(
+                    "允许匹配其他目录下的同名程序",
+                    "Match executables with the same filename in other folders",
+                  ))
                   .checked(self.snapshot.file_name_fallback_enabled)
                   .disabled(self.updating_fallback)
                   .on_click(cx.listener(|this, enabled, _, cx| {
@@ -699,7 +799,7 @@ impl Render for Console {
                   div()
                     .text_lg()
                     .font_semibold()
-                    .child(format!("已排除应用 · {}", excluded.len())),
+                    .child(format!("{} · {}", language.text("已排除应用", "Excluded apps"), excluded.len())),
                 )
                 .children(
                   excluded
@@ -708,9 +808,10 @@ impl Render for Console {
                 ),
             )
           })
-          .child(div().text_sm().text_color(rgb(SECONDARY)).child(
-            "在 OBS 中添加「SoundTrack 路由音频」源以接收混音。增益和静音只影响送往 OBS 的声音。",
-          )),
+          .child(div().text_sm().text_color(rgb(SECONDARY)).child(language.text(
+            "在 OBS 中添加 SoundTrack 音源以接收混音。增益和静音只影响送往 OBS 的声音。",
+            "Add a SoundTrack source in OBS to receive the mix. Gain and mute affect the audio sent to OBS.",
+          ))),
       )
   }
 }
@@ -727,10 +828,22 @@ fn notice() -> gpui_kit::Div {
     .text_color(rgb(WARNING))
 }
 
-fn matches_search(app: &ApplicationSummary, query: &str) -> bool {
+fn search_placeholder(language: Language) -> &'static str {
+  language.text(
+    "搜索应用名、窗口标题或路径",
+    "Search by app name, window title, or path",
+  )
+}
+
+fn matches_search(app: &ApplicationSummary, query: &str, language: Language) -> bool {
   query.is_empty()
     || [
-      Some(app.name.as_str()),
+      Some(
+        app
+          .name
+          .as_deref()
+          .unwrap_or_else(|| language.unknown_app()),
+      ),
       app.file_name.as_deref(),
       app.window_title.as_deref(),
       app.window_class.as_deref(),
@@ -741,7 +854,10 @@ fn matches_search(app: &ApplicationSummary, query: &str) -> bool {
     .any(|value| value.to_lowercase().contains(query))
 }
 
-struct Meter(RouteMeter);
+struct Meter {
+  reading: RouteMeter,
+  language: Language,
+}
 
 impl Render for Meter {
   fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -749,7 +865,7 @@ impl Render for Meter {
       route,
       peak,
       clipping,
-    } = self.0;
+    } = self.reading;
     let accent = if clipping {
       WARNING
     } else {
@@ -760,7 +876,7 @@ impl Render for Meter {
       }
     };
     let label = if clipping {
-      "过载".to_string()
+      self.language.text("过载", "Clipping").to_string()
     } else if peak <= 0.00001 {
       "−∞ dB".to_string()
     } else {

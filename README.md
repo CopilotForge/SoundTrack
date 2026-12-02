@@ -4,7 +4,7 @@
 
 Route Windows application audio into **Game**, **Media**, and **Voice**, then bring each mix into OBS as a separate audio source. Adjust what your audience hears while keeping your own playback volume unchanged.
 
-SoundTrack combines a Rust audio engine, a GPUI desktop mixer, and a companion OBS plugin. It captures application process trees through WASAPI Process Loopback and sends 48 kHz stereo Float32 audio to OBS over a local named pipe. No virtual audio device is required. The desktop interface is in Simplified Chinese.
+SoundTrack combines a Rust audio engine, a GPUI desktop mixer, and a companion OBS plugin. It captures application process trees through WASAPI Process Loopback and sends 48 kHz stereo Float32 audio to OBS over a local named pipe. No virtual audio device is required. The desktop mixer and OBS plugin support English and Simplified Chinese.
 
 ## Features
 
@@ -30,18 +30,18 @@ The project is in development. End-to-end audio capture, process isolation, and 
 Build the desktop executable and OBS plugin using the instructions below.
 
 1. With OBS closed, copy `soundtrack_obs_plugin.dll` into the OBS installation's `obs-plugins\64bit` directory, then start OBS.
-2. Add a **SoundTrack 路由音频** source. In its properties, set **SoundTrack 程序位置** to `soundtrack-desktop.exe` and select Game, Media, or Voice. The executable path is shared by all SoundTrack sources.
-3. Open SoundTrack from its tray icon. Play audio in your applications and assign them to the desired routes. Use **添加应用** to create a rule for an offline `.exe`.
+2. Add a **SoundTrack Route Audio** source. Set **SoundTrack Executable** to `soundtrack-desktop.exe` and select Game, Media, or Voice. The executable path is shared by all SoundTrack sources. The plugin follows the language in OBS under **Settings → General → Language**.
+3. Open SoundTrack from its tray icon and click **English** in the upper right to switch from the default Simplified Chinese. Play audio in your apps and assign them to the desired routes. Use **Add app** to create a rule for an app that is offline.
 4. Add one OBS source for each route you need. Check that the SoundTrack meters and corresponding OBS sources receive audio.
 5. To avoid recording the same audio twice, disable overlapping OBS Desktop Audio/application audio captures and leave audio monitoring off for these sources. Use 48 kHz in OBS.
 
-OBS launches SoundTrack in the background after loading the configured source, or when you apply its executable path. An instance you opened manually remains running when OBS exits. Minimize the desktop window to keep it in the tray; closing the window or choosing **退出 SoundTrack** exits the app.
+OBS launches SoundTrack in the background after loading the configured source or when you apply its executable path. An instance you opened manually remains running when OBS exits. Minimize the desktop window to keep it in the tray. Close the window or choose **Quit SoundTrack** to exit.
 
-Settings are saved automatically to `%APPDATA%\SoundTrack\config.json`. Gain and mute affect the SoundTrack mix sent to OBS, not the original application's playback.
+SoundTrack automatically saves your settings, including the interface language, to `%APPDATA%\SoundTrack\config.json`. Gain and mute adjust the mix sent to OBS while the app's playback volume stays the same.
 
 For recording separate tracks, use OBS Advanced Audio Properties to put all three sources on track 1, then Game on track 2, Media on track 3, and Voice on track 4. Enable those tracks in the recording output settings.
 
-More setup and troubleshooting: [简体中文使用指南](docs/USER_GUIDE.zh-CN.md).
+For setup and troubleshooting, see the [User Guide](docs/USER_GUIDE.md).
 
 ## Build from source
 

@@ -124,9 +124,62 @@ struct SourceData {
   source: usize,
 }
 
+#[derive(Clone, Copy)]
+struct PluginLanguage {
+  chinese: bool,
+}
+
+impl PluginLanguage {
+  fn current() -> Self {
+    Self {
+      chinese: CHINESE_LOCALE.load(Ordering::Relaxed),
+    }
+  }
+
+  fn text(self, chinese: &'static CStr, english: &'static CStr) -> &'static CStr {
+    if self.chinese { chinese } else { english }
+  }
+}
+
+#[derive(Clone, Copy)]
+enum ConnectionStatus {
+  Waiting,
+  Connected,
+  Reconnecting,
+  Incompatible { server_version: u16 },
+}
+
+impl ConnectionStatus {
+  fn description(self, language: PluginLanguage) -> CString {
+    match self {
+      Self::Waiting => language
+        .text(c"等待 SoundTrack 连接", c"Waiting for SoundTrack")
+        .to_owned(),
+      Self::Connected => language
+        .text(c"已连接 SoundTrack", c"Connected to SoundTrack")
+        .to_owned(),
+      Self::Reconnecting => language
+        .text(
+          c"SoundTrack 音频连接已关闭，正在重连",
+          c"SoundTrack audio connection closed. Reconnecting.",
+        )
+        .to_owned(),
+      Self::Incompatible { server_version } => {
+        let plugin_version = protocol::VERSION;
+        let message = if language.chinese {
+          format!("OBS 音频协议版本不兼容：插件 v{plugin_version}，SoundTrack v{server_version}")
+        } else {
+          protocol::ServerHelloError::UnsupportedVersion { server_version }.to_string()
+        };
+        CString::new(message).expect("protocol version message has no NUL bytes")
+      }
+    }
+  }
+}
+
 struct Runtime {
   sources: Mutex<Vec<SourceRegistration>>,
-  status: RwLock<String>,
+  status: RwLock<ConnectionStatus>,
   stopping: AtomicBool,
   receiver_thread: Mutex<Option<JoinHandle<()>>>,
   finished_loading: AtomicBool,
@@ -143,7 +196,7 @@ impl Runtime {
   fn new() -> Self {
     Self {
       sources: Mutex::new(Vec::new()),
-      status: RwLock::new("等待 SoundTrack 连接".to_string()),
+      status: RwLock::new(ConnectionStatus::Waiting),
       stopping: AtomicBool::new(false),
       receiver_thread: Mutex::new(None),
       finished_loading: AtomicBool::new(false),
@@ -151,7 +204,7 @@ impl Runtime {
     }
   }
 
-  fn set_status(&self, status: String) {
+  fn set_status(&self, status: ConnectionStatus) {
     *self.status.write() = status;
   }
 }
@@ -219,10 +272,20 @@ static FRONTEND_API: OnceLock<FrontendApi> = OnceLock::new();
 static OBS_BLOG: OnceLock<BlogFn> = OnceLock::new();
 static RUNTIME: OnceLock<Arc<Runtime>> = OnceLock::new();
 static MODULE_POINTER: AtomicPtr<obs_module_t> = AtomicPtr::new(ptr::null_mut());
+static CHINESE_LOCALE: AtomicBool = AtomicBool::new(false);
 static mut SOURCE_INFO: std::mem::MaybeUninit<obs_source_info> = std::mem::MaybeUninit::uninit();
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn obs_module_set_pointer(module: *mut obs_module_t) {
   MODULE_POINTER.store(module, Ordering::Release);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn obs_module_set_locale(locale: *const c_char) {
+  let chinese = !locale.is_null() && {
+    let locale = unsafe { CStr::from_ptr(locale) }.to_bytes();
+    locale.eq_ignore_ascii_case(b"zh-CN") || locale.eq_ignore_ascii_case(b"zh-TW")
+  };
+  CHINESE_LOCALE.store(chinese, Ordering::Relaxed);
 }
 
 #[unsafe(no_mangle)]
@@ -396,14 +459,17 @@ fn synchronize_app_launcher(runtime: &Runtime) {
 fn receiver_loop(runtime: Arc<Runtime>, api: ObsApi) {
   while !runtime.stopping.load(Ordering::Acquire) {
     match connect_and_receive(&runtime, api) {
-      Ok(()) => runtime.set_status("SoundTrack 音频连接已关闭，正在重连".to_string()),
+      Ok(()) => runtime.set_status(ConnectionStatus::Reconnecting),
       Err(error) => {
-        let message = error.to_string();
-        if message.starts_with("OBS 音频协议版本不兼容") {
-          runtime.set_status(message.clone());
-          log_message(api, 200, &format!("SoundTrack OBS plugin: {message}"));
+        if let Some(protocol::ServerHelloError::UnsupportedVersion { server_version }) =
+          error.get_ref().and_then(|detail| detail.downcast_ref())
+        {
+          runtime.set_status(ConnectionStatus::Incompatible {
+            server_version: *server_version,
+          });
+          log_message(api, 200, &format!("SoundTrack OBS plugin: {error}"));
         } else if !runtime.stopping.load(Ordering::Acquire) {
-          runtime.set_status("等待 SoundTrack 连接".to_string());
+          runtime.set_status(ConnectionStatus::Waiting);
         }
       }
     }
@@ -421,12 +487,11 @@ fn connect_and_receive(runtime: &Runtime, api: ObsApi) -> io::Result<()> {
     .read(true)
     .write(true)
     .open(protocol::PIPE_NAME)?;
-  runtime.set_status("已连接 SoundTrack".to_string());
-
   stream.write_all(&protocol::encode_client_hello(protocol::ROUTE_MASK_ALL))?;
   let mut reply = [0; protocol::SERVER_HELLO_SIZE];
   stream.read_exact(&mut reply)?;
   protocol::decode_server_hello(&reply).map_err(io::Error::other)?;
+  runtime.set_status(ConnectionStatus::Connected);
   let timestamp_offset_ns = clock_offset_ns(api).unwrap_or_default();
   let mut last_sequence = [None; 3];
 
@@ -502,7 +567,9 @@ fn output_to_sources(
 }
 
 unsafe extern "C" fn source_name(_type_data: *mut c_void) -> *const c_char {
-  c"SoundTrack 路由音频".as_ptr()
+  PluginLanguage::current()
+    .text(c"SoundTrack 路由音频", c"SoundTrack Route Audio")
+    .as_ptr()
 }
 
 unsafe extern "C" fn source_create(
@@ -556,12 +623,13 @@ unsafe extern "C" fn source_properties(_data: *mut c_void) -> *mut obs_propertie
   if properties.is_null() {
     return properties;
   }
+  let language = PluginLanguage::current();
 
   let route = unsafe {
     (api.properties_add_list)(
       properties,
       c"route".as_ptr(),
-      c"路由".as_ptr(),
+      language.text(c"路由", c"Route").as_ptr(),
       SOUNDTRACK_COMBO_TYPE_LIST,
       SOUNDTRACK_COMBO_FORMAT_STRING,
     )
@@ -578,9 +646,16 @@ unsafe extern "C" fn source_properties(_data: *mut c_void) -> *mut obs_propertie
     (api.properties_add_path)(
       properties,
       c"app_path".as_ptr(),
-      c"SoundTrack 程序位置".as_ptr(),
+      language
+        .text(c"SoundTrack 程序位置", c"SoundTrack Executable")
+        .as_ptr(),
       SOUNDTRACK_PATH_FILE,
-      c"SoundTrack 程序 (*.exe);;可执行文件 (*.exe)".as_ptr(),
+      language
+        .text(
+          c"SoundTrack 程序 (*.exe);;可执行文件 (*.exe)",
+          c"SoundTrack Executable (*.exe);;Executable Files (*.exe)",
+        )
+        .as_ptr(),
       ptr::null(),
     );
   }
@@ -589,7 +664,9 @@ unsafe extern "C" fn source_properties(_data: *mut c_void) -> *mut obs_propertie
     (api.properties_add_text)(
       properties,
       c"soundtrack_app_path_info".as_ptr(),
-      c"自动启动与退出".as_ptr(),
+      language
+        .text(c"自动启动与退出", c"Automatic Startup and Shutdown")
+        .as_ptr(),
       SOUNDTRACK_TEXT_INFO,
     )
   };
@@ -597,22 +674,29 @@ unsafe extern "C" fn source_properties(_data: *mut c_void) -> *mut obs_propertie
     unsafe {
       (api.property_set_description)(
         app_path_description,
-        c"所有路由源共用该程序位置。OBS 完成加载后启动；退出 OBS 时关闭本插件启动的实例。".as_ptr(),
+        language.text(
+          c"所有路由源共用该程序位置。OBS 完成加载后启动；退出 OBS 时关闭本插件启动的实例。",
+          c"All route sources share this path. OBS starts SoundTrack after loading and closes the instance it started when OBS exits.",
+        ).as_ptr(),
       )
     };
   }
 
-  let status = RUNTIME
+  let status_description = RUNTIME
     .get()
-    .map(|runtime| runtime.status.read().clone())
-    .unwrap_or_else(|| "SoundTrack 尚未启动".to_string());
-  let status_description =
-    CString::new(status).unwrap_or_else(|_| c"SoundTrack 状态未知".to_owned());
+    .map(|runtime| runtime.status.read().description(language))
+    .unwrap_or_else(|| {
+      language
+        .text(c"SoundTrack 尚未启动", c"SoundTrack has not started")
+        .to_owned()
+    });
   let status_property = unsafe {
     (api.properties_add_text)(
       properties,
       c"soundtrack_status".as_ptr(),
-      c"SoundTrack 连接状态".as_ptr(),
+      language
+        .text(c"SoundTrack 连接状态", c"SoundTrack Connection Status")
+        .as_ptr(),
       SOUNDTRACK_TEXT_INFO,
     )
   };
