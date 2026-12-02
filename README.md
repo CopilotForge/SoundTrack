@@ -6,7 +6,7 @@ Route Windows application audio into **Game**, **Media**, and **Voice**, then br
 
 SoundTrack combines a Rust audio engine, a GPUI desktop mixer, and a companion OBS plugin. It captures application process trees through WASAPI Process Loopback and sends 48 kHz stereo Float32 audio to OBS over a local named pipe. No virtual audio device is required. The desktop mixer and OBS plugin support English and Simplified Chinese.
 
-![SoundTrack desktop mixer showing the Game, Media, and Voice routes](docs/screenshots/soundtrack-en.jpg)
+![SoundTrack desktop mixer showing the Game, Media, and Voice routes](docs/screenshots/soundtrack-en.png)
 
 ## Features
 
