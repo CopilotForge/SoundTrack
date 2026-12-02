@@ -1,4 +1,5 @@
 use std::sync::OnceLock;
+use std::{error::Error, fmt};
 
 use windows_version::OsVersion;
 
@@ -7,6 +8,29 @@ pub struct CaptureSupport {
   pub windows_version: String,
   pub supported: bool,
 }
+
+#[derive(Debug)]
+pub enum CaptureProbeError {
+  Unsupported { version: String },
+  Initialization { version: String, detail: String },
+}
+
+impl fmt::Display for CaptureProbeError {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      Self::Unsupported { version } => write!(
+        f,
+        "Per-app capture is unavailable on {version}. Update to Windows 10 2004 (build 19041) or later, then retry."
+      ),
+      Self::Initialization { version, detail } => write!(
+        f,
+        "Process Loopback failed to initialize on {version}. Install available Windows updates, check the Windows Audio service, then retry. Details: {detail}"
+      ),
+    }
+  }
+}
+
+impl Error for CaptureProbeError {}
 
 impl CaptureSupport {
   pub fn current() -> &'static Self {
@@ -30,10 +54,13 @@ impl CaptureSupport {
     if self.supported {
       Ok(())
     } else {
-      Err(format!(
-        "当前系统 {} 不支持按应用捕获；需要更新后的 Windows 10 2004（build 19041）及以上版本或 Windows 11。请升级系统后重试",
-        self.windows_version,
-      ))
+      Err(self.unsupported_error().to_string())
+    }
+  }
+
+  fn unsupported_error(&self) -> CaptureProbeError {
+    CaptureProbeError::Unsupported {
+      version: self.windows_version.clone(),
     }
   }
 }
@@ -43,14 +70,16 @@ fn supports_process_loopback(version: OsVersion) -> bool {
   (version.major, version.minor, version.build) >= (10, 0, 19041)
 }
 
-pub fn probe_capture() -> Result<(), String> {
+pub fn probe_capture() -> Result<(), CaptureProbeError> {
   let support = CaptureSupport::current();
-  support.ensure_supported()?;
-  crate::capture_stream(std::process::id(), || false, |_, _| {}).map_err(|error| {
-    format!(
-      "{} 满足按应用捕获的版本要求，但 Process Loopback 初始化失败。请安装可用的 Windows 更新并检查 Windows Audio 服务后重试。详细错误：{error}",
-      support.windows_version,
-    )
+  if !support.supported {
+    return Err(support.unsupported_error());
+  }
+  crate::capture_stream(std::process::id(), || false, |_, _| {}).map_err(|detail| {
+    CaptureProbeError::Initialization {
+      version: support.windows_version.clone(),
+      detail,
+    }
   })
 }
 
@@ -86,6 +115,6 @@ mod tests {
     let error = support.ensure_supported().unwrap_err();
     assert!(error.contains("18363.0"));
     assert!(error.contains("19041"));
-    assert!(error.contains("升级系统"));
+    assert!(error.contains("Update"));
   }
 }

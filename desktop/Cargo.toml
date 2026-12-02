@@ -1,0 +1,37 @@
+[package]
+name = "soundtrack-desktop"
+version = "0.1.0"
+description = "SoundTrack application audio routing console"
+authors = ["Cola-Ace"]
+edition = "2024"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "=3.0.12"
+
+[target.'cfg(windows)'.dependencies]
+async-channel = "2"
+crossbeam-channel = "0.5"
+gpui-kit = "=0.12.0"
+image = { version = "0.25", default-features = false, features = ["png"] }
+parking_lot = "0.12"
+rfd = "=0.16.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+soundtrack-audio-capture = { path = "../crates/audio-capture" }
+soundtrack-audio-protocol = { path = "../crates/audio-protocol" }
+tray-icon = { version = "=0.25.1", default-features = false }
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_Media_Audio",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_Storage_FileSystem",
+  "Win32_UI_WindowsAndMessaging",
+] }

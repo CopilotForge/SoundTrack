@@ -74,24 +74,47 @@ pub fn encode_server_hello(status: u16) -> [u8; SERVER_HELLO_SIZE] {
   bytes
 }
 
-pub fn decode_server_hello(bytes: &[u8; SERVER_HELLO_SIZE]) -> Result<(), String> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ServerHelloError {
+  InvalidMagic,
+  UnsupportedVersion { server_version: u16 },
+  Rejected { status: u16 },
+}
+
+impl fmt::Display for ServerHelloError {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      Self::InvalidMagic => write!(f, "SoundTrack returned an invalid audio handshake"),
+      Self::UnsupportedVersion { server_version } => write!(
+        f,
+        "Incompatible OBS audio protocol versions (plugin v{VERSION}, SoundTrack v{server_version})"
+      ),
+      Self::Rejected { status } => write!(
+        f,
+        "SoundTrack rejected the audio handshake (status {status})"
+      ),
+    }
+  }
+}
+
+impl Error for ServerHelloError {}
+
+pub fn decode_server_hello(bytes: &[u8; SERVER_HELLO_SIZE]) -> Result<(), ServerHelloError> {
   let magic: [u8; 8] = bytes[..8].try_into().expect("fixed-size magic");
   let version = u16::from_le_bytes(bytes[8..10].try_into().expect("fixed-size version"));
   let status = u16::from_le_bytes(bytes[10..12].try_into().expect("fixed-size status"));
   let reserved = u32::from_le_bytes(bytes[12..16].try_into().expect("fixed-size reserved field"));
 
   if &magic != SERVER_MAGIC {
-    return Err("SoundTrack 返回了无效的 OBS 音频协议握手".to_string());
+    return Err(ServerHelloError::InvalidMagic);
   }
   if version != VERSION || status == STATUS_UNSUPPORTED_VERSION {
-    return Err(format!(
-      "OBS 音频协议版本不兼容：插件 v{VERSION}，SoundTrack v{version}"
-    ));
+    return Err(ServerHelloError::UnsupportedVersion {
+      server_version: version,
+    });
   }
   if status != STATUS_OK || reserved != 0 {
-    return Err(format!(
-      "SoundTrack 拒绝了 OBS 音频协议握手（状态 {status}）"
-    ));
+    return Err(ServerHelloError::Rejected { status });
   }
   Ok(())
 }
@@ -151,7 +174,12 @@ mod tests {
     assert_eq!(decode_server_hello(&success), Ok(()));
 
     let incompatible = encode_server_hello(STATUS_UNSUPPORTED_VERSION);
-    assert!(decode_server_hello(&incompatible).is_err());
+    assert_eq!(
+      decode_server_hello(&incompatible),
+      Err(ServerHelloError::UnsupportedVersion {
+        server_version: VERSION
+      }),
+    );
   }
 
   #[test]
@@ -172,3 +200,4 @@ mod tests {
     assert!(decode_frame_header(&invalid).is_err());
   }
 }
+use std::{error::Error, fmt};

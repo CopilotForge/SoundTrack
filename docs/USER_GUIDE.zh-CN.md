@@ -1,25 +1,25 @@
 # SoundTrack 使用指南
 
-SoundTrack 由桌面端和 OBS 插件组成：桌面端发现正在播放声音的应用，将应用音频分配到 Game、Media、Voice 三路；OBS 插件把选定路由作为 OBS 音频源。
+[English](USER_GUIDE.md) · [简体中文](USER_GUIDE.zh-CN.md)
 
-> 本指南对应 OBS Studio 31.1.2 x64。插件 DLL 已按该版本构建，但尚未完成在 OBS 中加载、录制的端到端验证。其他 OBS 版本和 ARM64 版本请先单独验证。
+SoundTrack 由桌面端和 OBS 插件组成：桌面端发现正在播放声音的应用，将应用音频分配到 Game、Media、Voice 三路；OBS 插件把选定路由作为 OBS 音频源。
 
 ## 使用前准备
 
-- Windows x64：更新后的 Windows 10 2004（build 19041）及以上版本，或 Windows 11。Windows 10 22H2（包括 19045.6466）满足版本要求。
-- SoundTrack 桌面端负责捕获和混音。配置 OBS 插件中的程序位置后，插件会在 OBS 加载完成时启动它。
+- Windows x64：更新后的 Windows 10 2004（build 19041）及以上版本，或 Windows 11。
 - OBS Studio 31.1.2 x64，以及匹配的 SoundTrack OBS 插件。
 - SoundTrack 和 OBS 在同一 Windows 用户账户下运行。
+- 从 [GitHub Releases](https://github.com/CopilotForge/SoundTrack/releases) 下载 Windows x64 ZIP 包并解压。
 
 ## 启动 SoundTrack 桌面端
 
-如果你拿到的是 SoundTrack 安装包（MSI 或 NSIS），运行安装程序并按向导完成安装。开发者可按文末的构建步骤生成安装包；使用默认 Cargo 输出目录时，产物位于仓库根目录 `target\release\bundle` 下的 `msi` 或 `nsis` 目录。NSIS 安装包默认安装到当前 Windows 用户。
+运行解压目录根部的 `soundtrack-desktop.exe`。如果需要从源码构建，请参阅[从源码启动和构建](#从源码启动和构建)。
 
 手动启动 SoundTrack 时，应用发现、音频捕获、路由混音和本地 OBS 音频连接会自动启动。主窗口顶部显示捕获状态；“音频捕获已就绪”表示当前捕获探测通过。OBS 插件启动的实例不会显示主窗口，会留在系统托盘；正常退出 OBS 时，该实例也会退出。
 
 最小化主窗口会将 SoundTrack 收到系统托盘，后台服务仍会运行。左键单击托盘图标或右键菜单中的“打开 SoundTrack”可重新显示窗口；关闭主窗口或在托盘菜单中选择“退出 SoundTrack”会退出应用。
 
-应用配置会自动保存到 `%APPDATA%\SoundTrack\config.json`，无需手动保存。
+桌面端默认使用简体中文。点击主窗口右上角的 **English** 切换到英文，点击 **简体中文** 切换回来。主窗口和托盘菜单即时更新，音频继续捕获。语言偏好和其他设置自动保存到 `%APPDATA%\SoundTrack\config.json`。
 
 ## 管理应用和路由
 
@@ -41,30 +41,26 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 
 点击应用行的排除按钮可将它从所有路由移除。被排除的应用会显示在页面下方“已排除应用”区域；点击“恢复捕获”可重新加入。删除手动规则会让应用恢复默认 Game 路由。
 
-默认情况下，规则按程序路径匹配。勾选“允许文件名回退匹配”后，SoundTrack 也会按 `.exe` 文件名匹配其他目录中的同名程序；如果电脑上有多个同名程序，建议保持关闭，避免将规则应用到错误的程序。
+默认情况下，规则按程序路径匹配。打开“文件名回退匹配”后，SoundTrack 也会按 `.exe` 文件名匹配其他目录中的同名程序。如果电脑上有多个同名程序，可保持此选项关闭，让规则继续按路径匹配。
 
 ### 调整路由音量
 
 每张路由卡片显示峰值电平和过载状态，并提供 0–100% 增益滑块和静音按钮。默认增益为 50%，默认未静音。增益和静音只影响 SoundTrack 混音及送往 OBS 的音频，不会改变原应用或 Windows 的播放音量。
 
-如果应用行出现捕获错误或父子进程路由冲突提示，该应用的捕获可能已暂停。检查相关父子应用是否被分配到不同路由；需要隔离时，可将相关进程放到同一路由，或排除其中一个应用。
+如果应用行提示父子进程路由冲突，检查相关应用是否被分配到不同路由。将它们放到同一路由可恢复整棵进程树的捕获。需要排除其中一个应用时，查看应用行是否仍提示隔离问题。
 
 ## 在 OBS 中安装和使用插件
 
 ### 安装插件
 
 1. 退出 OBS。
-2. 找到构建好的插件文件：
-
-   `crates\obs-plugin\target\x86_64-pc-windows-msvc\release\soundtrack_obs_plugin.dll`
-
-3. 将 DLL 复制到 OBS 安装目录下的 `obs-plugins\64bit` 文件夹。例如：
-
-   `C:\Program Files\obs-studio\obs-plugins\64bit\soundtrack_obs_plugin.dll`
-
-4. 启动 OBS。OBS 在启动时加载插件；若 OBS 已经打开，复制 DLL 后需要重启 OBS。
+2. 在解压目录中找到 `obs-plugins\64bit\soundtrack_obs_plugin.dll`。从源码构建时，DLL 位于 `target\release`。
+3. 将 DLL 复制到 OBS 安装目录的 `obs-plugins\64bit` 文件夹，例如 `C:\Program Files\obs-studio\obs-plugins\64bit`。
+4. 启动 OBS。
 
 ### 添加路由音频源
+
+插件使用 OBS 在 **设置 → 常规 → 语言** 中选定的语言。选择简体中文或繁体中文时，插件显示简体中文。其他语言下显示英文，音源名为 **SoundTrack Route Audio**。在 OBS 中更改语言后，按它的提示重启。
 
 1. 在 OBS 的“来源”面板点击“＋”。
 2. 选择“SoundTrack 路由音频”。
@@ -75,8 +71,11 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 
 - “等待 SoundTrack 连接”：尚未连上桌面端。
 - “已连接 SoundTrack”：插件已连上桌面端。
+- 音频连接关闭后，插件会自动重连。如果提示协议版本不兼容，请用同一个 ZIP 包更新桌面端和插件。
 
 如果 SoundTrack 在 OBS 启动前已经由用户手动打开，插件不会抢到前台；OBS 退出时也不会关闭这个手动启动的实例。确认桌面端的对应路由有电平后，OBS 中同一路由的音频源才会收到音频。之后可像其他 OBS 音频源一样将它用于录制或直播。
+
+在 OBS 中使用 48 kHz 采样率。为避免重复录制或重复听到同一段声音，关闭重叠的桌面音频、应用音频捕获以及 SoundTrack 音源的监听。
 
 ## 常见问题
 
@@ -87,7 +86,7 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 - 低于 Windows 10 2004（build 19041）：显示当前系统版本和升级要求，不启动音频捕获，也不会改为录制整个播放设备的混音。
 - Windows 10 2004 及以上和 Windows 11：使用相同的 Process Loopback 按进程树捕获。若初始化失败，提示会包含系统版本和具体错误；安装可用的 Windows 更新、检查 Windows Audio 服务后，点击“重试”。
 
-该版本门槛与 [OBS 31.1.2 的实现](https://github.com/obsproject/obs-studio/blob/31.1.2/plugins/win-wasapi/plugin-main.cpp#L35-L50) 一致。微软文档标注的最低 build 20348 与 OBS 在更新后的 Win10 上实际采用的门槛不同。
+SoundTrack 使用与 [OBS 31.1.2](https://github.com/obsproject/obs-studio/blob/31.1.2/plugins/win-wasapi/plugin-main.cpp#L35-L50) 相同的版本门槛，并通过启动时的接口探测判断当前系统是否可用。
 
 开发环境可运行 `cargo run -p soundtrack-audio-capture -- --check` 查看系统版本并检查接口初始化。检查通过后，还需要让目标应用播放声音，确认对应路由有电平并在 OBS 中录制验证；初始化成功不代表已经验证真实音频和应用隔离。
 
@@ -108,16 +107,7 @@ SoundTrack 会保存该程序的完整路径，并在它运行后应用路由。
 开发环境可从仓库根目录运行：
 
 ```powershell
-cd desktop
-pnpm install
-pnpm tauri dev
+cargo run --locked -p soundtrack-desktop
 ```
 
-构建桌面端安装包：
-
-```powershell
-cd desktop
-pnpm tauri build
-```
-
-OBS 插件需要 OBS 31.1.2 的源码/构建头文件、Rust `x86_64-pc-windows-msvc` 目标和 LLVM `libclang`。具体环境变量和构建命令见 [OBS 插件构建说明](../crates/obs-plugin/README.md)。
+按[构建说明](../README.zh-CN.md#从源码构建)生成 `soundtrack-desktop.exe` 和 `soundtrack_obs_plugin.dll`，产物位于 `target\release`。

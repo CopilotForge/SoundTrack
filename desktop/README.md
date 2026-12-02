@@ -1,3 +1,3 @@
 # SoundTrack desktop app
 
-This folder contains the Tauri 2 host and Vue 3 interface. Setup, development, and Windows build commands are documented in the repository [README](../README.md).
+This folder contains the GPUI mixer and Windows tray entry point. Run `cargo run --locked -p soundtrack-desktop` from the repository root to open the mixer. See the repository [README](../README.md#desktop-app) to build the standalone executable.

@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::language::{CaptureIssue, Language, RouteConflict};
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Route {
@@ -57,6 +59,8 @@ pub struct ApplicationRule {
 pub struct AppConfig {
   pub version: u32,
   #[serde(default)]
+  pub language: Language,
+  #[serde(default)]
   pub file_name_fallback_enabled: bool,
   #[serde(default)]
   pub routes: BTreeMap<Route, RouteControls>,
@@ -72,6 +76,7 @@ impl Default for AppConfig {
       .collect();
     Self {
       version: 1,
+      language: Language::default(),
       file_name_fallback_enabled: false,
       routes,
       rules: Vec::new(),
@@ -100,7 +105,7 @@ impl AppConfig {
 #[derive(Clone, Debug, Default)]
 pub struct DetectedApplication {
   pub id: String,
-  pub name: String,
+  pub name: Option<String>,
   pub executable_path: Option<String>,
   pub file_name: Option<String>,
   pub window_title: Option<String>,
@@ -110,11 +115,10 @@ pub struct DetectedApplication {
   pub session_count: usize,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ApplicationSummary {
   pub id: String,
-  pub name: String,
+  pub name: Option<String>,
   pub executable_path: Option<String>,
   pub file_name: Option<String>,
   pub window_title: Option<String>,
@@ -125,35 +129,29 @@ pub struct ApplicationSummary {
   pub online: bool,
   pub automatic: bool,
   pub excluded: bool,
-  pub conflict: Option<String>,
-  pub capture_error: Option<String>,
-  pub peak: f32,
+  pub conflict: Option<RouteConflict>,
+  pub capture_error: Option<CaptureIssue>,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RouteSummary {
   pub route: Route,
   pub gain: f32,
   pub muted: bool,
-  pub peak: f32,
-  pub clipping: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RouteMeter {
   pub route: Route,
   pub peak: f32,
   pub clipping: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AppSnapshot {
   pub capture_supported: bool,
   pub capture_available: bool,
-  pub capture_error: Option<String>,
+  pub capture_error: Option<CaptureIssue>,
   pub file_name_fallback_enabled: bool,
   pub applications: Vec<ApplicationSummary>,
   pub routes: Vec<RouteSummary>,
@@ -236,7 +234,7 @@ pub fn rule_match_score(
 pub fn resolve_route(
   app: &DetectedApplication,
   config: &AppConfig,
-) -> (Route, bool, bool, Option<String>) {
+) -> (Route, bool, bool, Option<RouteConflict>) {
   let matched = config
     .rules
     .iter()
@@ -262,11 +260,29 @@ pub fn resolve_route(
       false,
       None,
     ),
-    _ => (
-      Route::Game,
-      false,
-      false,
-      Some("匹配到互相冲突的显式路由规则".to_string()),
-    ),
+    _ => (Route::Game, false, false, Some(RouteConflict::Rule)),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn language_defaults_to_chinese_for_legacy_configs_and_round_trips() {
+    let mut config: AppConfig = serde_json::from_str(
+      r#"{"version":1,"fileNameFallbackEnabled":true,"routes":{"game":{"gain":0.75,"muted":true}}}"#,
+    )
+    .unwrap();
+    assert_eq!(config.language, Language::Chinese);
+
+    config.language = Language::English;
+    let saved = serde_json::to_value(&config).unwrap();
+    assert_eq!(saved["language"], "en");
+    let loaded: AppConfig = serde_json::from_value(saved).unwrap();
+    assert_eq!(loaded.language, Language::English);
+    assert!(loaded.file_name_fallback_enabled);
+    assert_eq!(loaded.routes[&Route::Game].gain, 0.75);
+    assert!(loaded.routes[&Route::Game].muted);
   }
 }

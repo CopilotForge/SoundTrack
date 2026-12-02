@@ -137,8 +137,7 @@ pub fn discover_applications() -> Result<Vec<DetectedApplication>, String> {
         .as_deref()
         .and_then(|name| Path::new(name).file_stem())
         .and_then(|name| name.to_str())
-        .unwrap_or("未知应用")
-        .to_string();
+        .map(str::to_string);
       let app = applications
         .entry(id.clone())
         .or_insert_with(|| DetectedApplication {

@@ -1,16 +1,20 @@
 # SoundTrack OBS plugin
 
-This Windows x64 OBS module registers the `soundtrack_route_audio` audio input. Its `route` property selects Game, Media, or Voice. Set `SoundTrack 程序位置` on one source to the desktop executable; OBS starts it in the background after loading and closes the instance it started when OBS exits. One receiver connection subscribes to all three routes and dispatches each frame to every OBS source configured for that route.
+This Windows x64 OBS module registers the `soundtrack_route_audio` audio input. Choose Game, Media, or Voice under **Route**. Set **SoundTrack Executable** on one source to the desktop executable. OBS starts it in the background after loading and closes the instance it started when OBS exits. The plugin displays Simplified Chinese for the Simplified and Traditional Chinese OBS locales and English for all other locales. One receiver connection subscribes to all three routes and dispatches each frame to every OBS source configured for that route.
 
-The plugin targets OBS Studio 31.1.2 and generates its libobs ABI bindings from the matching official OBS headers. Building requires Rust `x86_64-pc-windows-msvc`, LLVM `libclang`, and OBS 31.1.2 source/build headers. `OBS_INCLUDE_DIRS` must contain the `libobs` header directory and any generated OBS include directories, separated with the normal Windows path separator.
+The plugin targets OBS Studio 31.1.2 and generates its libobs ABI bindings from the matching official OBS headers. Building requires Rust `x86_64-pc-windows-msvc`, LLVM `libclang`, and OBS 31.1.2 source/build headers. Set `OBS_INCLUDE_DIRS` to a semicolon-separated list containing the `libobs` header directory and the generated OBS include directories.
+
+Run these commands from the repository root:
 
 ```powershell
 $env:OBS_INCLUDE_DIRS = 'C:\src\obs-studio-31.1.2\libobs;C:\src\obs-build-31.1.2\config;C:\src\obs-build-31.1.2\libobs'
 $env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'
-cargo build --release --target x86_64-pc-windows-msvc --manifest-path crates/obs-plugin/Cargo.toml
+cargo build --locked --release --target x86_64-pc-windows-msvc --target-dir target --manifest-path crates/obs-plugin/Cargo.toml
+New-Item -ItemType Directory -Force -Path target/release | Out-Null
+Copy-Item target/x86_64-pc-windows-msvc/release/soundtrack_obs_plugin.dll target/release/
 ```
 
-The module resolves libobs functions from OBS's loaded `obs.dll`, so an OBS import library is not required. Copy `crates\obs-plugin\target\x86_64-pc-windows-msvc\release\soundtrack_obs_plugin.dll` into the matching OBS installation's `obs-plugins\64bit` directory, then restart OBS.
+The module resolves libobs functions from OBS's loaded `obs.dll`, so an OBS import library is not required. Copy `target\release\soundtrack_obs_plugin.dll` into the matching OBS installation's `obs-plugins\64bit` directory, then restart OBS.
 
 ## Pipe protocol v1
 

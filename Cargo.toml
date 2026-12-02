@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/audio-capture", "crates/audio-protocol", "desktop/src-tauri"]
+members = ["crates/audio-capture", "crates/audio-protocol", "desktop"]
 resolver = "3"
 
 [profile.release]
