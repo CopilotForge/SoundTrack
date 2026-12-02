@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
+use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+use windows::core::PWSTR;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Language {
-  #[default]
   #[serde(rename = "zh-CN")]
   Chinese,
   #[serde(rename = "en")]
@@ -10,6 +11,49 @@ pub enum Language {
 }
 
 impl Language {
+  pub fn system_display_language() -> Self {
+    let mut count = 0;
+    let mut size = 0;
+    if unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, None, &mut size) }
+      .is_err()
+    {
+      return Self::English;
+    }
+
+    let mut languages = vec![0; size as usize];
+    if unsafe {
+      GetUserPreferredUILanguages(
+        MUI_LANGUAGE_NAME,
+        &mut count,
+        Some(PWSTR(languages.as_mut_ptr())),
+        &mut size,
+      )
+    }
+    .is_err()
+    {
+      return Self::English;
+    }
+
+    Self::from_display_languages(&languages)
+  }
+
+  fn from_display_languages(languages: &[u16]) -> Self {
+    let first = languages
+      .split(|&unit| unit == 0)
+      .next()
+      .unwrap_or_default();
+    let locale = String::from_utf16_lossy(first);
+    if locale
+      .split('-')
+      .next()
+      .is_some_and(|code| code.eq_ignore_ascii_case("zh"))
+    {
+      Self::Chinese
+    } else {
+      Self::English
+    }
+  }
+
   pub fn text(self, chinese: &'static str, english: &'static str) -> &'static str {
     match self {
       Self::Chinese => chinese,
@@ -171,6 +215,25 @@ impl ActionError {
         "{} {detail}",
         language.text("无法完成操作。", "Could not complete the action.")
       ),
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::Language;
+
+  #[test]
+  fn uses_the_primary_windows_display_language() {
+    for (languages, expected) in [
+      ("zh-CN\0en-US\0\0", Language::Chinese),
+      ("zh-Hant-TW\0en-US\0\0", Language::Chinese),
+      ("en-US\0zh-CN\0\0", Language::English),
+      ("ja-JP\0zh-TW\0\0", Language::English),
+      ("\0\0", Language::English),
+    ] {
+      let languages = languages.encode_utf16().collect::<Vec<_>>();
+      assert_eq!(Language::from_display_languages(&languages), expected);
     }
   }
 }
